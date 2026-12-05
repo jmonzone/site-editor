@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SiteDef } from "../../schema.js";
+import type { ImportPlan } from "../../transfer.js";
 import { CloseIcon } from "../icons.js";
 
 /** A native modal dialog: it traps focus, closes on Escape and restores focus on close. */
@@ -172,6 +173,52 @@ export function RestoreDialog({ savedAt, onKeep, onDiscard }: { savedAt: number;
     >
       <p>You have changes from {formatDate(savedAt)} that weren&rsquo;t published, but the site has been updated since.</p>
       <p>If you keep them and publish, they&rsquo;ll replace those updates.</p>
+    </Modal>
+  );
+}
+
+/** Confirms an import: where the blocks go, and whether the source's site settings come too. */
+export function ImportDialog({ site, plan, pageLabel, onImport, onClose }: { site: SiteDef; plan: ImportPlan; pageLabel: string; onImport(options: { mode: "replace" | "append"; site: boolean }): void; onClose(): void }) {
+  const [mode, setMode] = useState<"replace" | "append">("replace");
+  const [withSite, setWithSite] = useState(false);
+  const settings = Object.keys(plan.site).map((key) => site.site[key]?.label ?? key);
+  return (
+    <Modal
+      title={`Import \u201c${plan.label}\u201d`}
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" className="se-button" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="se-button se-button-primary" disabled={plan.blocks.length === 0} onClick={() => onImport({ mode, site: withSite })}>
+            Import {plan.blocks.length} {plan.blocks.length === 1 ? "section" : "sections"}
+          </button>
+        </>
+      }
+    >
+      <p>
+        From {plan.from}, into {pageLabel}. Its photos are added to this site when you save.
+      </p>
+      {plan.unknownTypes.length > 0 && (
+        <p className="se-help" role="alert">
+          This site has no {plan.unknownTypes.join(", ")} {plan.unknownTypes.length === 1 ? "section" : "sections"}, so {plan.unknownTypes.length === 1 ? "it's" : "they're"} left out.
+        </p>
+      )}
+      <fieldset className="se-fieldset">
+        <legend className="se-label">The page&rsquo;s sections</legend>
+        <label className="se-check">
+          <input type="radio" name="se-import-mode" checked={mode === "replace"} onChange={() => setMode("replace")} /> Replace this page&rsquo;s sections
+        </label>
+        <label className="se-check">
+          <input type="radio" name="se-import-mode" checked={mode === "append"} onChange={() => setMode("append")} /> Add them after this page&rsquo;s sections
+        </label>
+      </fieldset>
+      {settings.length > 0 && (
+        <label className="se-check">
+          <input type="checkbox" checked={withSite} onChange={(event) => setWithSite(event.target.checked)} /> Also replace this site&rsquo;s settings with {plan.from}&rsquo;s: {settings.join(", ")}
+        </label>
+      )}
     </Modal>
   );
 }

@@ -13,7 +13,7 @@ import {
 } from "react";
 import { blockSummary, pageBlocks } from "../../content.js";
 import { BLOCK_ATTR } from "../../markers.js";
-import { isShellState, type CanvasMessageBody, type ShellState } from "../../protocol.js";
+import { isEditorOrigin, isShellState, type CanvasMessageBody, type ShellState } from "../../protocol.js";
 import type { BlockComponents, LayoutProps } from "../../render.js";
 import type { SiteDef } from "../../schema.js";
 import { Overlay } from "./Overlay.js";
@@ -23,20 +23,31 @@ export interface EditorCanvasProps<D extends SiteDef> {
   site: D;
   components: BlockComponents<D>;
   layout: ComponentType<LayoutProps<D>>;
+  /**
+   * Site Editor apps on other origins that may load this canvas, e.g. "https://editor.example.com". Editors on
+   * the site's own origin always can, and under `next dev` so can any editor on this machine.
+   */
+  editorOrigins?: readonly string[];
 }
 
 /**
  * The page inside the editor's iframe, for `app/edit/canvas/page.tsx`. It renders the site's own layout and
  * block components from the draft the editor sends, so what you edit is what the site shows.
  */
-export function EditorCanvas<D extends SiteDef>({ site, components, layout }: EditorCanvasProps<D>) {
+export function EditorCanvas<D extends SiteDef>({ site, components, layout, editorOrigins }: EditorCanvasProps<D>) {
   const [state, setState] = useState<ShellState | null>(null);
   const [standalone, setStandalone] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const rendered = useRef<(() => void) | null>(null);
+  /** The editor driving this canvas, known from its first message. Nothing else is posted until then. */
+  const editor = useRef<string | null>(null);
+  const allowed = useRef(editorOrigins);
+  useLayoutEffect(() => {
+    allowed.current = editorOrigins;
+  });
 
   const post = useCallback((message: CanvasMessageBody) => {
-    window.parent.postMessage({ se: "canvas", ...message }, window.location.origin);
+    if (editor.current) window.parent.postMessage({ se: "canvas", ...message }, editor.current);
   }, []);
 
   useEffect(() => {
@@ -58,14 +69,18 @@ export function EditorCanvas<D extends SiteDef>({ site, components, layout }: Ed
       setStandalone(true);
       return;
     }
+    const dev = process.env.NODE_ENV === "development";
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.source !== window.parent) return;
-      if (isShellState(event.data)) setState(event.data);
+      if (event.source !== window.parent || !isShellState(event.data)) return;
+      if (editor.current ? event.origin !== editor.current : !isEditorOrigin(event.origin, window.location.origin, allowed.current, dev)) return;
+      editor.current = event.origin;
+      setState(event.data);
     };
     window.addEventListener("message", onMessage);
-    post({ type: "ready" });
+    // The editor's origin isn't known yet, and "ready" carries nothing, so it goes to whoever framed the canvas.
+    window.parent.postMessage({ se: "canvas", type: "ready" }, "*");
     return () => window.removeEventListener("message", onMessage);
-  }, [post]);
+  }, []);
 
   usePreviewLinks(state?.mode === "preview" && !capturing, post);
 
@@ -78,7 +93,7 @@ export function EditorCanvas<D extends SiteDef>({ site, components, layout }: Ed
   if (standalone) {
     return (
       <p className="se-canvas-note">
-        This page shows the site inside the editor. <a href=".">Open the editor</a>.
+        This page draws the site for Site Editor. Open the site from Site Editor to edit it.
       </p>
     );
   }

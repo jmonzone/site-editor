@@ -1,10 +1,10 @@
 import { isRecord, normalizeContent, type RawContent, type SiteDef } from "../schema.js";
-import { capturePage, CaptureError } from "./capture.js";
+import { capturePage, CaptureError, frameName } from "./capture.js";
 import { sendSignInLink } from "./email.js";
 import { isAllowedEmail, readEnv, storageOf, type EditorEnv } from "./env.js";
 import { gitBlobSha, preparePublish, RequestError } from "./files.js";
 import { commitFiles, EDITOR_TRAILER, listHistory, readFile, type RepoFile } from "./github.js";
-import { localHistory, localVersion, readLocal, writeLocal } from "./local.js";
+import { localHistory, localVersion, readLocal, readPublicFile, writeLocal } from "./local.js";
 import {
   createToken,
   LOGIN_TTL_SECONDS,
@@ -24,8 +24,26 @@ export interface EditorPaths {
 
 export const DEFAULT_PATHS: EditorPaths = { apiPath: "/api/edit", editPath: "/edit" };
 
+export interface EditorRouteOptions extends Partial<EditorPaths> {
+  env?: () => EditorEnv;
+  /** The folder local mode reads and writes. Defaults to the running project. */
+  root?: string;
+  /** Absolute URL of the site's canvas when another app serves it. Defaults to `<editPath>/canvas` here. */
+  canvasUrl?: string;
+}
+
 type Session = { email: string };
 type Handler = (request: Request, env: EditorEnv, session: Session) => Promise<Response>;
+
+const ASSET_TYPES: Record<string, string> = {
+  webp: "image/webp",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  avif: "image/avif",
+  pdf: "application/pdf",
+};
 
 const json = (body: unknown, status = 200, headers?: HeadersInit) => Response.json(body, { status, headers });
 const fail = (message: string, status: number) => json({ error: message }, status);
@@ -57,9 +75,10 @@ function isSameOrigin(request: Request): boolean {
  *   export const GET = routes.GET;
  *   export const POST = routes.POST;
  */
-export function createEditorRoutes(site: SiteDef, options: Partial<EditorPaths> & { env?: () => EditorEnv } = {}) {
+export function createEditorRoutes(site: SiteDef, options: EditorRouteOptions = {}) {
   const paths = { ...DEFAULT_PATHS, ...options };
   const getEnv = options.env ?? (() => readEnv());
+  const root = options.root ?? process.cwd();
   const loginAttempts = new Map<string, number[]>();
 
   /** At most 5 sign-in emails per address per 15 minutes, per server instance. */
@@ -72,7 +91,7 @@ export function createEditorRoutes(site: SiteDef, options: Partial<EditorPaths> 
   }
 
   async function readCurrent(env: EditorEnv, ref?: string): Promise<RepoFile | null> {
-    return storageOf(env) === "github" ? readFile(env.github!, site.contentFile, ref) : readLocal(site.contentFile);
+    return storageOf(env) === "github" ? readFile(env.github!, site.contentFile, ref) : readLocal(site.contentFile, root);
   }
 
   const contentOf = (file: RepoFile | null) => normalizeContent(site, file ? JSON.parse(file.text) : {});
@@ -132,9 +151,9 @@ export function createEditorRoutes(site: SiteDef, options: Partial<EditorPaths> 
         return json({ sha: gitBlobSha(prepared.text), commit: result.commit, content: prepared.content });
       }
 
-      const current = await readLocal(site.contentFile);
+      const current = await readLocal(site.contentFile, root);
       if ((current?.sha ?? null) !== baseSha) return conflict(current);
-      await writeLocal(prepared.files);
+      await writeLocal(prepared.files, root);
       return json({ sha: gitBlobSha(prepared.text), commit: null, content: prepared.content });
     },
 
@@ -145,36 +164,49 @@ export function createEditorRoutes(site: SiteDef, options: Partial<EditorPaths> 
 
     "GET history": async (_request, env) =>
       json({
-        entries: storageOf(env) === "github" ? await listHistory(env.github!, site.contentFile) : await localHistory(site.contentFile),
+        entries: storageOf(env) === "github" ? await listHistory(env.github!, site.contentFile) : await localHistory(site.contentFile, root),
       }),
 
     "GET version": async (request, env) => {
       const sha = new URL(request.url).searchParams.get("sha") ?? "";
       if (!/^[0-9a-f]{7,40}$/.test(sha)) return fail("Unknown version.", 400);
-      const text = storageOf(env) === "github" ? (await readFile(env.github!, site.contentFile, sha))?.text : await localVersion(site.contentFile, sha);
+      const text = storageOf(env) === "github" ? (await readFile(env.github!, site.contentFile, sha))?.text : await localVersion(site.contentFile, sha, root);
       return text ? json({ content: normalizeContent(site, JSON.parse(text)) }) : fail("That version has no content file.", 404);
     },
 
     "GET status": async (_request, env) => json({ storage: storageOf(env), deployedSha: env.deployedSha }),
 
+    // A photo the site serves, for Export page (and to tell whether an imported photo is already here). The
+    // editor may run on another origin than the site, so it can't fetch the site's files itself.
+    "GET asset": async (request, env) => {
+      const asset = new URL(request.url).searchParams.get("path") ?? "";
+      const type = ASSET_TYPES[asset.split(".").pop()?.toLowerCase() ?? ""];
+      if (!type || !/^\/[\w./ -]+$/.test(asset) || asset.includes("..")) return fail("Unknown file.", 400);
+      let bytes: Uint8Array | null = null;
+      if (storageOf(env) === "local") bytes = await readPublicFile(asset, root);
+      else if (env.siteUrl) {
+        const response = await fetch(new URL(asset, env.siteUrl));
+        if (response.ok) bytes = new Uint8Array(await response.arrayBuffer());
+      }
+      return bytes ? new Response(bytes as BodyInit, { headers: { "Content-Type": type, "Cache-Control": "no-store" } }) : fail("No such file.", 404);
+    },
+
     "POST capture": async (request, env) => {
       if (!env.local) return fail("Capturing for Figma only runs under `next dev`.", 403);
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-      const { content, page, width, format } = body ?? {};
+      const { content, page, width, device } = body ?? {};
       if (!isRecord(content) || typeof page !== "string" || !site.pages[page]) return fail("Missing content or page.", 400);
       if (typeof width !== "number" || !Number.isInteger(width) || width < 240 || width > 3840) return fail("Unsupported width.", 400);
-      if (format !== "png" && format !== "svg") return fail("Unsupported format.", 400);
       try {
         // Not normalized: the draft may hold data URLs for images that aren't uploaded yet.
         const captured = await capturePage({
-          origin: new URL(request.url).origin,
-          canvasPath: `${paths.editPath}/canvas`,
+          canvasUrl: options.canvasUrl ?? `${new URL(request.url).origin}${paths.editPath}/canvas`,
           content: content as unknown as RawContent,
           page,
           width,
-          format,
+          name: frameName(site.pages[page]!.label, device),
         });
-        return new Response(captured.body as BodyInit, { headers: { "Content-Type": captured.type, "Cache-Control": "no-store" } });
+        return new Response(captured, { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "no-store" } });
       } catch (error) {
         if (error instanceof CaptureError) return fail(error.message, 500);
         throw error;

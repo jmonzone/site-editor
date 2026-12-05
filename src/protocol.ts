@@ -37,6 +37,22 @@ export const isShellState = (data: unknown): data is ShellState =>
 
 export const isCanvasMessage = (data: unknown): data is CanvasMessage => hasSource(data, "canvas");
 
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Whether an editor at `origin` may drive a canvas served from `own`: the same origin, one the site lists, or,
+ * under `next dev`, any editor on this machine (Site Editor's own app runs on another localhost port).
+ */
+export function isEditorOrigin(origin: string, own: string, allowed: readonly string[] = [], dev = false): boolean {
+  if (origin === own || allowed.includes(origin)) return true;
+  if (!dev) return false;
+  try {
+    return LOOPBACK.has(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * What the canvas exposes at `/edit/canvas?capture`, for the headless browser that captures pages for Figma:
  * render a draft exactly as the live site would, then hand back the page as SVG.

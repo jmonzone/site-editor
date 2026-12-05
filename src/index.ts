@@ -13,6 +13,12 @@ export {
   publicUploadsPath,
   siteField,
 } from "./schema.js";
+export { applyImport, buildTransfer, planImport, readTransfer, TRANSFER_FORMAT, transferImages } from "./transfer.js";
+export type { ImportPlan, PageTransfer } from "./transfer.js";
+export { FONTS, findFont, fontHref, fontStack } from "./fonts.js";
+export type { FontCategory, FontDef } from "./fonts.js";
+export { contrast, hexToRgb, luminance, resolveColor, themeStyle } from "./theme.js";
+export type { Swatch, ThemeInput, ThemeStyle } from "./theme.js";
 export type {
   BlockData,
   BlockDef,
@@ -20,8 +26,10 @@ export type {
   BlockProps,
   BlockType,
   BooleanField,
+  ColorField,
   Content,
   Field,
+  FontField,
   ImageField,
   ImageValue,
   Infer,
@@ -37,6 +45,7 @@ export type {
   Shape,
   SiteData,
   SiteDef,
+  SwatchField,
   TextareaField,
   TextField,
   UrlField,

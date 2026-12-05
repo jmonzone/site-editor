@@ -25,15 +25,26 @@
       "types": "./dist/server/index.d.ts",
       "default": "./dist/server/index.js"
     },
-    "./editor.css": "./dist/editor.css"
+    "./editor.css": "./dist/editor.css",
+    "./blocks": {
+      "types": "./dist/blocks/index.d.ts",
+      "default": "./dist/blocks/index.js"
+    },
+    "./blocks/components": {
+      "types": "./dist/blocks/components/index.d.ts",
+      "default": "./dist/blocks/components/index.js"
+    },
+    "./blocks.css": "./dist/blocks/blocks.css"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/editor.css dist/",
-    "typecheck": "tsc --noEmit",
+    "dev": "cd studio && next dev --webpack -p 8010",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && cp src/editor.css dist/ && cp src/blocks/blocks.css dist/blocks/",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p studio",
     "test": "vitest run",
     "prepare": "npm run build",
     "preversion": "npm run typecheck && npm test && npm run build",
-    "postversion": "git push --follow-tags"
+    "postversion": "git push --follow-tags",
+    "studio": "npm run dev"
   },
   "dependencies": {
     "dom-to-svg": "^0.12.2"

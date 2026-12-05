@@ -339,3 +339,51 @@ export function replaceStrings<T>(value: T, assets: Record<string, string>): T {
   }
   return value;
 }
+
+/** Where swatch fields' palettes are (e.g. "palette"), across the site fields and every block. */
+export function palettePaths(def: SiteDef): Set<string> {
+  const found = new Set<string>();
+  const walk = (field: Field) => {
+    if (field.kind === "swatch") found.add(field.palette);
+    else if (field.kind === "object") for (const child of Object.values(field.shape as Shape)) walk(child);
+    else if (field.kind === "list") walk(field.item as Field);
+  };
+  walk(siteField(def));
+  for (const type of Object.keys(def.blocks)) walk(blockField(def, type)!);
+  return found;
+}
+
+/**
+ * After a palette swatch is renamed, points every swatch field that used its old name at the new one, so a
+ * renamed colour keeps its place as, say, the accent.
+ */
+export function renameSwatch(def: SiteDef, content: RawContent, palette: string, from: string, to: string): RawContent {
+  if (from === to) return content;
+  const walk = (field: Field, value: unknown): unknown => {
+    if (field.kind === "swatch") return field.palette === palette && value === from ? to : value;
+    if (field.kind === "object" && isRecord(value)) {
+      let out: Record<string, unknown> | null = null;
+      for (const [key, child] of Object.entries(field.shape as Shape)) {
+        const next = walk(child, value[key]);
+        if (next !== value[key]) (out ??= { ...value })[key] = next;
+      }
+      return out ?? value;
+    }
+    if (field.kind === "list" && Array.isArray(value)) {
+      const next = value.map((entry) => walk(field.item as Field, entry));
+      return next.some((entry, index) => entry !== value[index]) ? next : value;
+    }
+    return value;
+  };
+  const site = walk(siteField(def), content.site) as RawContent["site"];
+  const pages = Object.fromEntries(
+    Object.entries(content.pages).map(([key, page]) => [
+      key,
+      { ...page, blocks: page.blocks.map((entry) => {
+        const field = blockField(def, entry.type);
+        return field ? { ...entry, data: walk(field, entry.data) as typeof entry.data } : entry;
+      }) },
+    ]),
+  );
+  return { ...content, site, pages };
+}

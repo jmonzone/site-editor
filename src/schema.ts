@@ -3,6 +3,8 @@
  * gets its TypeScript types from them, so the two can't drift apart.
  */
 
+import { findFont } from "./fonts.js";
+
 export interface ImageValue {
   src: string;
   alt: string;
@@ -60,9 +62,32 @@ export interface ImageField extends FieldBase {
   kind: "image";
 }
 
+export interface ColorField extends FieldBase {
+  kind: "color";
+  /** A hex colour, "#rrggbb". */
+  default?: string;
+}
+
+export interface FontField extends FieldBase {
+  kind: "font";
+  /** A family from the font list (FONTS). */
+  default?: string;
+}
+
+/** A colour picked from a palette by name, so changing the palette changes everything that uses it. */
+export interface SwatchField extends FieldBase {
+  kind: "swatch";
+  /** Where the palette is, from the site fields, e.g. "palette". */
+  palette: string;
+  /** The name of the swatch it starts as. */
+  default?: string;
+}
+
 export interface ListField<I extends Field = Field> extends FieldBase {
   kind: "list";
   item: I;
+  /** The items a new site starts with. */
+  default?: readonly unknown[];
   /** What one item is called, e.g. "Paper". */
   itemLabel?: string;
   /** The item field used as an item's name in the editor, e.g. "title". */
@@ -76,12 +101,23 @@ export interface ObjectField<S extends Shape = Shape> extends FieldBase {
 
 export type Shape = { readonly [key: string]: Field };
 
-export type Field = TextField | TextareaField | UrlField | SelectField | BooleanField | ImageField | ListField<any> | ObjectField<any>;
+export type Field =
+  | TextField
+  | TextareaField
+  | UrlField
+  | SelectField
+  | BooleanField
+  | ImageField
+  | ColorField
+  | FontField
+  | SwatchField
+  | ListField<any>
+  | ObjectField<any>;
 
 /** The value type a field holds: null too when the field is optional, which means it was removed. */
 export type Infer<F> = F extends { optional: true } ? Present<F> | null : Present<F>;
 
-type Present<F> = F extends { kind: "text" | "textarea" | "url" }
+type Present<F> = F extends { kind: "text" | "textarea" | "url" | "color" | "font" | "swatch" }
   ? string
   : F extends SelectField<infer V>
     ? V
@@ -117,6 +153,31 @@ export const f = {
   url: (options: Options<UrlField> = {}): UrlField => ({ kind: "url", ...options }),
   boolean: (options: Options<BooleanField> = {}): BooleanField => ({ kind: "boolean", ...options }),
   image: (options: Options<ImageField> = {}): ImageField => ({ kind: "image", ...options }),
+  /** A colour, with a picker and its hex code. */
+  color: (options: Options<ColorField> = {}): ColorField => ({ kind: "color", ...options }),
+  /** A font from the list of free fonts (FONTS); the site loads it with `themeStyle()`. */
+  font: (options: Options<FontField> = {}): FontField => ({ kind: "font", ...options }),
+  /** A colour chosen from the palette at `palette` by name, e.g. a theme's text colour. */
+  swatch: (options: Omit<SwatchField, "kind" | "optional" | "palette"> & { palette?: string } = {}): SwatchField => ({
+    kind: "swatch",
+    palette: "palette",
+    ...options,
+  }),
+  /** A brand palette: named colours that `f.swatch()` fields pick from. */
+  palette: (
+    swatches: readonly { name: string; color: string }[] = [],
+    rest: Omit<ListField, "kind" | "item" | "optional" | "default"> = {},
+  ) =>
+    ({
+      kind: "list",
+      item: { kind: "object", shape: { name: { kind: "text", label: "Name", default: "Colour" }, color: { kind: "color", label: "Colour" } } },
+      label: "Palette",
+      itemLabel: "Colour",
+      labelField: "name",
+      help: "Your brand's colours. Renaming one updates everything that uses it.",
+      default: swatches,
+      ...rest,
+    }) as ListField<ObjectField<{ name: TextField; color: ColorField }>>,
   select,
   list<I extends Field>(item: I, rest: Omit<ListField<I>, "kind" | "item" | "optional"> = {}): ListField<I> {
     return { kind: "list", item, ...rest };
@@ -227,6 +288,8 @@ export interface RawContent {
 // Defaults and normalizing
 // ---------------------------------------------------------------------------
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -247,8 +310,14 @@ export function defaultValue(field: Field): unknown {
       return field.default ?? false;
     case "image":
       return { src: "", alt: "" };
+    case "color":
+      return field.default ?? "#000000";
+    case "font":
+      return field.default ?? "Inter";
+    case "swatch":
+      return field.default ?? "";
     case "list":
-      return [];
+      return field.default ? structuredClone(field.default) : [];
     case "object":
       return Object.fromEntries(Object.entries(field.shape as Shape).map(([key, child]) => [key, defaultValue(child)]));
   }
@@ -280,8 +349,14 @@ export function normalizeValue(field: Field, value: unknown): unknown {
         alt: typeof image.alt === "string" ? image.alt : "",
       };
     }
+    case "color":
+      return typeof value === "string" && HEX.test(value) ? value.toLowerCase() : defaultValue(field);
+    case "font":
+      return typeof value === "string" && findFont(value) ? value : defaultValue(field);
+    case "swatch":
+      return typeof value === "string" ? value : defaultValue(field);
     case "list":
-      return Array.isArray(value) ? value.map((entry) => normalizeValue(field.item as Field, entry)) : [];
+      return Array.isArray(value) ? value.map((entry) => normalizeValue(field.item as Field, entry)) : defaultValue(field);
     case "object": {
       const object = isRecord(value) ? value : {};
       const out: Record<string, unknown> = { ...object };

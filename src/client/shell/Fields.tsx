@@ -2,7 +2,9 @@
 
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { formatPath } from "../../content.js";
+import { FONTS, fontHref, fontStack, type FontCategory } from "../../fonts.js";
 import { defaultValue, fieldLabel, isRecord, itemLabel, type Field, type ImageValue, type ListField, type Seg, type Shape } from "../../schema.js";
+import { resolveColor, type Swatch } from "../../theme.js";
 import { ChevronIcon, CloseIcon, DownIcon, PlusIcon, TrashIcon, UpIcon, UploadIcon } from "../icons.js";
 
 export interface FieldHandlers {
@@ -14,6 +16,43 @@ export interface FieldHandlers {
   upload(path: Seg[], file: File, kind: "image" | "file"): Promise<string | null>;
   /** Pending uploads have no URL yet; this maps their path to a previewable one. */
   previewUrl(src: string): string;
+  /** Reads a site field in the draft, by its path from the site fields, e.g. the palette a swatch picks from. */
+  siteValue(path: Seg[]): unknown;
+}
+
+const FONT_GROUPS: { category: FontCategory; label: string }[] = [
+  { category: "serif", label: "Serif" },
+  { category: "sans-serif", label: "Sans serif" },
+  { category: "monospace", label: "Monospace" },
+  { category: "display", label: "Display" },
+];
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** A colour picker beside its hex code, which can be typed or pasted. */
+function ColorInput({ id, value, label, described, dataPath, onChange }: { id: string; value: string; label: string; described?: string; dataPath: object; onChange(value: string): void }) {
+  const [text, setText] = useState(value);
+  useLayoutEffect(() => setText(value), [value]);
+  return (
+    <div className="se-inline se-color">
+      <input type="color" className="se-color-picker" value={HEX.test(value) ? value.toLowerCase() : "#000000"} aria-label={`${label}, picker`} onChange={(event) => onChange(event.target.value)} />
+      <input
+        id={id}
+        type="text"
+        className="se-input"
+        value={text}
+        spellCheck={false}
+        aria-describedby={described}
+        onChange={(event) => {
+          setText(event.target.value);
+          const next = event.target.value.trim();
+          if (HEX.test(next)) onChange(next.toLowerCase());
+        }}
+        onBlur={() => setText(value)}
+        {...dataPath}
+      />
+    </div>
+  );
 }
 
 const labelOf = fieldLabel;
@@ -192,6 +231,52 @@ export function FieldControl({ field, value, path, handlers, bare, onRemove }: C
           <Help id={helpId}>{field.help}</Help>
         </div>
       );
+    case "color":
+      return labelled(<ColorInput id={id} value={String(value ?? "")} label={label} described={described} dataPath={dataPath} onChange={set} />);
+    case "font": {
+      const family = String(value ?? "");
+      const href = fontHref(family);
+      return labelled(
+        <div className="se-font">
+          {/* Loads the font into the editor, so the sample shows it. */}
+          {href && <link rel="stylesheet" href={href} precedence="default" />}
+          <select id={id} className="se-input" value={family} aria-describedby={described} onChange={(event) => set(event.target.value)} {...dataPath}>
+            {FONT_GROUPS.map((group) => (
+              <optgroup key={group.category} label={group.label}>
+                {FONTS.filter((font) => font.category === group.category).map((font) => (
+                  <option key={font.family} value={font.family}>
+                    {font.note ? `${font.family} (${font.note})` : font.family}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <p className="se-font-sample" style={{ fontFamily: fontStack(family) }} aria-hidden="true">
+            The quick brown fox, 0123
+          </p>
+        </div>,
+      );
+    }
+    case "swatch": {
+      const raw = handlers.siteValue(field.palette.split("."));
+      const palette = (Array.isArray(raw) ? raw : []).filter((entry): entry is Swatch => isRecord(entry) && typeof entry.name === "string");
+      const name = String(value ?? "");
+      const color = resolveColor(palette, name);
+      const known = palette.some((entry) => entry.name === name);
+      return labelled(
+        <div className="se-inline se-swatch">
+          <span className="se-swatch-chip" style={{ background: color ?? "transparent" }} aria-hidden="true" />
+          <select id={id} className="se-input" value={name} aria-describedby={described} onChange={(event) => set(event.target.value)} {...dataPath}>
+            {!known && <option value={name}>{name ? `${name} (not in the palette)` : "Choose a colour"}</option>}
+            {palette.map((entry, index) => (
+              <option key={index} value={entry.name}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
+        </div>,
+      );
+    }
     case "image":
       return <ImageControl id={id} label={label} help={field.help} value={value} path={path} handlers={handlers} remove={remove} />;
     case "list":
@@ -289,6 +374,8 @@ function ListControl({ field, value, path, handlers, label, remove }: { field: L
   const item = field.item as Field;
   const itemName = field.itemLabel ?? "item";
   const simple = SIMPLE_ITEMS.has(item.kind);
+  // An item with a colour (a palette swatch, say) shows it beside its name.
+  const colorKey = item.kind === "object" ? Object.entries(item.shape as Shape).find(([, child]) => child.kind === "color")?.[0] : undefined;
   const setItems = (next: unknown[]) => handlers.change(path, next);
   const move = (index: number, delta: number) => {
     const next = [...items];
@@ -313,6 +400,9 @@ function ListControl({ field, value, path, handlers, label, remove }: { field: L
                 </div>
               ) : (
                 <button type="button" className="se-list-open" onClick={() => handlers.select([...path, index])}>
+                  {colorKey && isRecord(entry) && typeof entry[colorKey] === "string" && (
+                    <span className="se-swatch-chip se-swatch-chip-small" style={{ background: entry[colorKey] as string }} aria-hidden="true" />
+                  )}
                   <span>{name}</span>
                   <ChevronIcon />
                 </button>

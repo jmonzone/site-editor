@@ -31,7 +31,7 @@ export interface EditorState {
 }
 
 export type EditorAction =
-  | { type: "change"; draft: RawContent; select?: Target | null; upload?: Upload; coalesceKey?: string; reveal?: boolean }
+  | { type: "change"; draft: RawContent; select?: Target | null; upload?: Upload; uploads?: Upload[]; coalesceKey?: string; reveal?: boolean }
   | { type: "select"; target: Target | null; reveal?: boolean }
   | { type: "page"; page: string }
   | { type: "undo" }
@@ -69,11 +69,12 @@ const validSelection = (content: RawContent, page: string, target: Target | null
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case "change": {
-      if (action.draft === state.draft && !action.upload) return state;
+      if (action.draft === state.draft && !action.upload && !action.uploads?.length) return state;
       const now = Date.now();
       const coalesce =
         !!action.coalesceKey && state.lastChange?.key === action.coalesceKey && now - state.lastChange.at < COALESCE_MS;
-      const uploads = action.upload ? { ...state.uploads, [action.upload.path]: action.upload } : state.uploads;
+      const added = [...(action.upload ? [action.upload] : []), ...(action.uploads ?? [])];
+      const uploads = added.length ? { ...state.uploads, ...Object.fromEntries(added.map((upload) => [upload.path, upload])) } : state.uploads;
       return {
         ...state,
         draft: action.draft,

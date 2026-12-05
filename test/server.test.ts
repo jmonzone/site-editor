@@ -259,6 +259,23 @@ describe("routes in local mode", () => {
     expect(version.content.site.name).toBe("Ada");
   });
 
+  it("reads and writes another folder when given a root", async () => {
+    const other = mkdtempSync(path.join(tmpdir(), "se-other-"));
+    writeFileSync(path.join(other, "content.json"), serializeContent(normalizeContent(site, raw)));
+    const routes = createEditorRoutes(site, { env: () => env(), root: other, apiPath: "/api/sites/ada" });
+    const at = (method: string, action: string, body?: unknown) =>
+      new Request(`http://localhost:8010/api/sites/ada/${action}`, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    const latest = await (await routes.GET(at("GET", "latest"))).json();
+    const content = { ...latest.content, site: { ...latest.content.site, name: "Hedy" } };
+    expect((await routes.POST(at("POST", "publish", { content, baseSha: latest.sha, uploads: [] }))).status).toBe(200);
+    expect(JSON.parse(readFileSync(path.join(other, "content.json"), "utf8")).site.name).toBe("Hedy");
+    expect(JSON.parse(readFileSync("content.json", "utf8")).site.name).not.toBe("Hedy");
+  });
+
   it("refuses cross-site posts", async () => {
     const routes = createEditorRoutes(site, { env: () => env() });
     const response = await routes.POST(request("POST", "publish", {}, { origin: "https://evil.example" }));

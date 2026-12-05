@@ -10,19 +10,23 @@ import {
   labelForTarget,
   moveTarget,
   owningTarget,
+  palettePaths,
   parentTarget,
   removeTarget,
+  renameSwatch,
   replaceStrings,
   setTargetValue,
+  SITE_ROOT,
   targetKey,
   type Edit,
   type Target,
 } from "../../content.js";
 import { isCanvasMessage, type BlockAction, type CanvasMessage, type CanvasMode, type ShellState } from "../../protocol.js";
 import { newBlock, normalizeContent, publicUploadsPath, type RawContent, type Seg, type SiteDef } from "../../schema.js";
-import { DesktopIcon, ExternalIcon, HistoryIcon, PhoneIcon, RedoIcon, TabletIcon, UndoIcon } from "../icons.js";
-import { CaptureMenu, type CaptureFormat } from "./CaptureMenu.js";
-import { AddBlockDialog, ConflictDialog, HistoryDialog, RestoreDialog } from "./dialogs.js";
+import { DesktopIcon, DownloadIcon, ExternalIcon, HistoryIcon, PhoneIcon, RedoIcon, TabletIcon, UndoIcon, UploadIcon } from "../icons.js";
+import { applyImport, buildTransfer, planImport, readTransfer, transferImages, type ImportPlan } from "../../transfer.js";
+import { CaptureButton } from "./CaptureButton.js";
+import { AddBlockDialog, ConflictDialog, HistoryDialog, ImportDialog, RestoreDialog } from "./dialogs.js";
 import type { FieldHandlers } from "./Fields.js";
 import { Panel } from "./Panel.js";
 import { editorReducer, initialState, referencedUploads, type Upload } from "./state.js";
@@ -36,7 +40,12 @@ export interface EditorShellProps {
   /** "local": publishing writes the working tree (under `next dev`). */
   storage: "github" | "local";
   apiPath: string;
+  /** The site's canvas page: a path on this app, or an absolute URL when the site runs elsewhere. */
   canvasPath: string;
+  /** Where the site runs when it isn't this app, for "View live site" and image previews in the panel. */
+  siteUrl?: string;
+  /** A link back out of the editor, e.g. to Site Editor's list of sites. */
+  home?: { href: string; label: string };
   /** Offer "Copy for Figma", which needs a local headless browser (`next dev`). */
   canCapture?: boolean;
 }
@@ -55,6 +64,7 @@ const DEVICES: { value: Device; label: string; width: string; captureWidth: numb
 type Dialog =
   | { kind: "add"; after: string | null }
   | { kind: "history" }
+  | { kind: "import"; plan: ImportPlan; assets: Record<string, string> }
   | { kind: "conflict"; sha: string | null; content: RawContent }
   | { kind: "restore"; savedAt: number; draft: RawContent; uploads: Record<string, Upload> };
 
@@ -74,8 +84,43 @@ interface SavedDraft {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const toDataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+
+/** The bytes a data URL holds, to compare with a file. */
+const dataUrlBytes = (dataUrl: string) => {
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  return Math.floor((base64.length * 3) / 4) - (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
+};
+
+/** A value in the draft's site fields, by path. */
+function getSiteValue(content: RawContent, path: readonly Seg[]): unknown {
+  let value: unknown = content.site;
+  for (const seg of path) {
+    if (value === null || typeof value !== "object") return undefined;
+    value = (value as Record<string | number, unknown>)[seg];
+  }
+  return value;
+}
+
 /** The editor page: the site in an iframe beside a panel, with undo, history and publishing. */
-export function EditorShell({ site, initialContent, initialSha, email, storage, apiPath, canvasPath, canCapture = false }: EditorShellProps) {
+export function EditorShell({
+  site,
+  initialContent,
+  initialSha,
+  email,
+  storage,
+  apiPath,
+  canvasPath,
+  siteUrl,
+  home,
+  canCapture = false,
+}: EditorShellProps) {
   const pages = Object.keys(site.pages);
   const [state, dispatch] = useReducer(editorReducer, undefined, () => initialState(initialContent, initialSha, pages[0] ?? "home"));
   const [mode, setMode] = useState<CanvasMode>("edit");
@@ -86,14 +131,19 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
   const [publishing, setPublishing] = useState<"idle" | "publishing" | "deploying">("idle");
   const [focus, setFocus] = useState<Target | null>(null);
   const [canvasReady, setCanvasReady] = useState(0);
-  const [capturing, setCapturing] = useState<CaptureFormat | null>(null);
+  /** Set once the listener below is on: a canvas that loads first would say "ready" to nobody and stay blank. */
+  const [frameSrc, setFrameSrc] = useState<string | undefined>(undefined);
+  const [capturing, setCapturing] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const importInput = useRef<HTMLInputElement>(null);
   const stateRef = useRef(state);
   const mounted = useRef(true);
   const restored = useRef(false);
   const warnedStorage = useRef(false);
   const storageKey = `se-draft:${site.name}:${site.contentFile}`;
   const local = storage === "local";
+  /** A path on the site, as a URL that works from the editor. */
+  const onSite = useCallback((path: string) => (siteUrl && path.startsWith("/") ? new URL(path, siteUrl).href : path), [siteUrl]);
 
   useLayoutEffect(() => {
     stateRef.current = state;
@@ -188,14 +238,26 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
     [apply, notify, site],
   );
 
+  const palettes = useMemo(() => palettePaths(site), [site]);
   const handlers = useMemo<FieldHandlers>(() => {
     return {
       change(path: Seg[], value: unknown) {
         const { draft, page, selection } = stateRef.current;
         if (!selection) return;
         const target = { root: selection.root, path };
-        dispatch({ type: "change", draft: setTargetValue(draft, page, target, value), coalesceKey: targetKey(target) });
+        let next = setTargetValue(draft, page, target, value);
+        // Renaming a palette colour: settings that used the old name follow it.
+        const last = path.length - 1;
+        if (selection.root === SITE_ROOT && path[last] === "name" && typeof path[last - 1] === "number") {
+          const palette = path.slice(0, last - 1).join(".");
+          if (palettes.has(palette)) {
+            const before = getSiteValue(draft, path);
+            if (typeof before === "string" && typeof value === "string") next = renameSwatch(site, next, palette, before, value);
+          }
+        }
+        dispatch({ type: "change", draft: next, coalesceKey: targetKey(target) });
       },
+      siteValue: (path: Seg[]) => getSiteValue(stateRef.current.draft, path),
       select(path: Seg[]) {
         const selection = stateRef.current.selection;
         if (selection) dispatch({ type: "select", target: { root: selection.root, path }, reveal: true });
@@ -215,9 +277,9 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
           return message;
         }
       },
-      previewUrl: (src: string) => stateRef.current.uploads[src]?.dataUrl ?? src,
+      previewUrl: (src: string) => stateRef.current.uploads[src]?.dataUrl ?? onSite(src),
     };
-  }, [notify, site]);
+  }, [notify, site, onSite, palettes]);
 
   // ---------------------------------------------------------------------------
   // The canvas
@@ -236,8 +298,8 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
       mode,
       reveal: state.reveal,
     };
-    win.postMessage(message, window.location.origin);
-  }, [state.draft, state.uploads, state.page, state.selection, state.reveal, mode, canvasReady]);
+    win.postMessage(message, new URL(canvasPath, window.location.href).origin);
+  }, [state.draft, state.uploads, state.page, state.selection, state.reveal, mode, canvasReady, canvasPath]);
 
   const handleCanvas = useRef<(message: CanvasMessage) => void>(() => {});
   useLayoutEffect(() => {
@@ -267,13 +329,15 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
   });
 
   useEffect(() => {
+    const canvasOrigin = new URL(canvasPath, window.location.href).origin;
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return;
+      if (event.origin !== canvasOrigin || event.source !== frame.current?.contentWindow) return;
       if (isCanvasMessage(event.data)) handleCanvas.current(event.data);
     };
     window.addEventListener("message", onMessage);
+    setFrameSrc(canvasPath);
     return () => window.removeEventListener("message", onMessage);
-  }, []);
+  }, [canvasPath]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -380,40 +444,108 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
   }
 
   /**
-   * Captures the draft at the previewed device's fixed width (1440, 820 or 390px) and copies it for pasting into
-   * Figma: a PNG, or SVG as text,
-   * which Figma turns into layers. The clipboard write starts right away, while the click still counts as the
+   * Captures the draft at the previewed device's fixed width (1440, 820 or 390px) and copies it as SVG text, which
+   * Figma turns into editable layers. The clipboard write starts right away, while the click still counts as the
    * user's, and waits on the capture; if the browser refuses it, the file downloads instead.
    */
-  async function copyForFigma(format: CaptureFormat) {
+  /** Downloads the page as a file: its blocks, this site's settings and the photos they use. */
+  async function exportPage() {
+    const { draft, uploads, page } = stateRef.current;
+    try {
+      const assets: Record<string, string> = {};
+      await Promise.all(
+        transferImages(site, draft, page).map(async (path) => {
+          if (uploads[path]) return void (assets[path] = uploads[path]!.dataUrl);
+          const response = await fetch(`${apiPath}/asset?path=${encodeURIComponent(path)}`, { cache: "no-store" });
+          if (response.ok) assets[path] = await toDataUrl(await response.blob());
+        }),
+      );
+      const file = new Blob([JSON.stringify(buildTransfer(site, draft, page, assets))], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      const label = (site.pages[page]?.label ?? page).replace(/\s*[:/\\]\s*/g, " - ").replace(/[*?"<>|]/g, "");
+      link.download = `${label} (${site.name}).page.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+      notify({ tone: "success", text: `Exported the page with ${Object.keys(assets).length} photos. Import it in another site.` });
+    } catch (error) {
+      notify({ tone: "error", text: `Couldn't export the page: ${(error as Error).message}` });
+    }
+  }
+
+  async function chooseImport(file: File) {
+    try {
+      const transfer = readTransfer(JSON.parse(await file.text()));
+      setDialog({ kind: "import", plan: planImport(site, transfer), assets: transfer.assets });
+    } catch (error) {
+      notify({ tone: "error", text: error instanceof SyntaxError ? "That file isn't a page exported from Site Editor." : (error as Error).message });
+    }
+  }
+
+  /**
+   * Puts an import into the draft. A photo this site already has (same path, same size) is used as it is;
+   * the rest become uploads, saved into this site's uploads folder with the rest of the draft.
+   */
+  async function runImport(plan: ImportPlan, assets: Record<string, string>, options: { mode: "replace" | "append"; site: boolean }) {
+    const { draft, page } = stateRef.current;
+    let next = applyImport(draft, page, plan, options);
+    const renames: Record<string, string> = {};
+    const added: Upload[] = [];
+    const taken = new Set(Object.keys(stateRef.current.uploads));
+    await Promise.all(
+      transferImages(site, next, page)
+        .filter((path) => assets[path])
+        .map(async (path) => {
+          const dataUrl = assets[path]!;
+          const here = await fetch(`${apiPath}/asset?path=${encodeURIComponent(path)}`, { cache: "no-store" }).catch(() => null);
+          if (here?.ok && (await here.blob()).size === dataUrlBytes(dataUrl)) return;
+          const name = (path.split("/").pop() ?? "photo").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+/, "");
+          let target = `${publicUploadsPath(site)}/${name}`;
+          for (let n = 2; taken.has(target); n++) target = `${publicUploadsPath(site)}/${name.replace(/(\.[a-z0-9]+)$/, `-${n}$1`)}`;
+          taken.add(target);
+          renames[path] = target;
+          added.push({ path: target, dataUrl });
+        }),
+    );
+    if (Object.keys(renames).length) next = replaceStrings(next, renames);
+    dispatch({ type: "change", draft: next, uploads: added, select: null });
+    setDialog(null);
+    notify({
+      tone: "success",
+      text: `Imported ${plan.blocks.length} sections${added.length ? ` and ${added.length} photos` : ""}. Save to keep them.`,
+      action: { label: "Undo", run: () => dispatch({ type: "undo" }) },
+    });
+  }
+
+  async function copyForFigma() {
     const { draft, uploads, page } = stateRef.current;
     const width = captureWidth;
+    const deviceLabel = DEVICES.find((entry) => entry.value === device)!.label;
     const assets = Object.fromEntries(Object.values(uploads).map((upload) => [upload.path, upload.dataUrl]));
-    setCapturing(format);
+    setCapturing(true);
     setNotice(null);
 
     const captured = fetch(`${apiPath}/capture`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: replaceStrings(draft, assets), page, width, format }),
+      body: JSON.stringify({ content: replaceStrings(draft, assets), page, width, device: deviceLabel }),
     }).then(async (response) => {
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? `Capturing failed (${response.status}).`);
       return response.blob();
     });
-    const clipboardBlob = format === "png" ? captured : captured.then(async (blob) => new Blob([await blob.text()], { type: "text/plain" }));
+    const text = captured.then(async (blob) => new Blob([await blob.text()], { type: "text/plain" }));
 
     try {
-      await navigator.clipboard.write([new ClipboardItem({ [format === "png" ? "image/png" : "text/plain"]: clipboardBlob })]);
-      notify({
-        tone: "success",
-        text: format === "png" ? `Copied the page (${width}px wide, at 2×). Paste it into Figma and scale it to 50%.` : `Copied the page as layers (${width}px wide). Paste it into Figma.`,
-      });
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+      notify({ tone: "success", text: `Copied the page as layers (${deviceLabel}, ${width}px wide). Paste it into Figma.` });
     } catch {
       try {
         const blob = await captured;
         const link = document.createElement("a");
         link.href = URL.createObjectURL(blob);
-        link.download = `${site.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${page}-${width}.${format}`;
+        // Figma names a dropped file's frame after the file, so it's named after the page and device too.
+        const label = (site.pages[page]?.label ?? page).replace(/\s*[:/\\]\s*/g, " - ").replace(/[*?"<>|]/g, "");
+        link.download = `${label} - ${deviceLabel}.svg`;
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
         notify({ tone: "info", text: "The browser wouldn't copy it, so it downloaded instead. Drag the file into Figma." });
@@ -421,7 +553,7 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
         notify({ tone: "error", text: (error as Error).message });
       }
     } finally {
-      setCapturing(null);
+      setCapturing(false);
     }
   }
 
@@ -453,6 +585,11 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
     <div className="se-shell">
       <header className="se-topbar">
         <div className="se-topbar-group">
+          {home && (
+            <a className="se-button se-button-quiet" href={home.href}>
+              {home.label}
+            </a>
+          )}
           <span className="se-brand">{site.name}</span>
           {pages.length > 1 && (
             <select className="se-input se-page-select" aria-label="Page" value={state.page} onChange={(event) => dispatch({ type: "page", page: event.target.value })}>
@@ -480,7 +617,7 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
               </button>
             ))}
           </div>
-          {canCapture && <CaptureMenu busy={capturing} width={captureWidth} onCopy={copyForFigma} />}
+          {canCapture && <CaptureButton busy={capturing} width={captureWidth} onCopy={copyForFigma} />}
         </div>
 
         <div className="se-topbar-group">
@@ -493,7 +630,24 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
           <button type="button" className="se-icon-button" aria-label="Published versions" title="Published versions" onClick={() => setDialog({ kind: "history" })}>
             <HistoryIcon />
           </button>
-          <a className="se-icon-button" href={site.pages[state.page]?.path ?? "/"} target="_blank" rel="noreferrer" aria-label="View live site (opens in a new tab)" title="View live site">
+          <button type="button" className="se-icon-button" aria-label="Export this page" title="Export this page, to import into another site" onClick={() => void exportPage()}>
+            <DownloadIcon />
+          </button>
+          <button type="button" className="se-icon-button" aria-label="Import a page" title="Import a page exported from another site" onClick={() => importInput.current?.click()}>
+            <UploadIcon />
+          </button>
+          <input
+            ref={importInput}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) void chooseImport(file);
+            }}
+          />
+          <a className="se-icon-button" href={onSite(site.pages[state.page]?.path ?? "/")} target="_blank" rel="noreferrer" aria-label="View live site (opens in a new tab)" title="View live site">
             <ExternalIcon />
           </a>
           <span className="se-status" role="status" data-dirty={dirty || undefined}>
@@ -532,7 +686,7 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
           <iframe
             ref={frame}
             className="se-frame"
-            src={canvasPath}
+            src={frameSrc}
             title={`${site.name}, as it will look`}
             style={{ width: DEVICES.find((entry) => entry.value === device)!.width }}
           />
@@ -587,6 +741,15 @@ export function EditorShell({ site, initialContent, initialSha, email, storage, 
             apply(insertBlock(draft, page, newBlock(site, type), dialog.after));
             setDialog(null);
           }}
+        />
+      )}
+      {dialog?.kind === "import" && (
+        <ImportDialog
+          site={site}
+          plan={dialog.plan}
+          pageLabel={site.pages[state.page]?.label ?? state.page}
+          onImport={(options) => void runImport(dialog.plan, dialog.assets, options)}
+          onClose={() => setDialog(null)}
         />
       )}
       {dialog?.kind === "history" && <HistoryDialog apiPath={apiPath} onOpen={openVersion} onClose={() => setDialog(null)} />}

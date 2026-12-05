@@ -1,0 +1,53 @@
+import type { BlockComponents } from "../../render.js";
+import type { Schema } from "../schema.js";
+import Cards from "./Cards.js";
+import Cover from "./Cover.js";
+import Cta from "./Cta.js";
+import Emblem from "./Emblem.js";
+import Facts from "./Facts.js";
+import Figure from "./Figure.js";
+import Footer from "./Footer.js";
+import Form from "./Form.js";
+import Gallery from "./Gallery.js";
+import Header from "./Header.js";
+import Lead from "./Lead.js";
+import Links from "./Links.js";
+import Mosaic from "./Mosaic.js";
+import Prose from "./Prose.js";
+import Quote from "./Quote.js";
+import Showcase from "./Showcase.js";
+import Split from "./Split.js";
+import Stack from "./Stack.js";
+import Statement from "./Statement.js";
+import Steps from "./Steps.js";
+import Title from "./Title.js";
+import Video from "./Video.js";
+
+/** The component for each template block, for a site's block map (spread it, then add the site's own). */
+export const templateComponents: BlockComponents<Schema> = {
+  header: Header,
+  split: Split,
+  emblem: Emblem,
+  stack: Stack,
+  mosaic: Mosaic,
+  lead: Lead,
+  showcase: Showcase,
+  cover: Cover,
+  cards: Cards,
+  statement: Statement,
+  title: Title,
+  figure: Figure,
+  video: Video,
+  gallery: Gallery,
+  prose: Prose,
+  quote: Quote,
+  facts: Facts,
+  steps: Steps,
+  links: Links,
+  cta: Cta,
+  form: Form,
+  footer: Footer,
+};
+
+export { default as TemplateLayout } from "../Layout.js";
+export { TemplatePage } from "../Page.js";
