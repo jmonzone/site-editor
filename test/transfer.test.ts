@@ -70,6 +70,27 @@ describe("export and import", () => {
     expect(appended.site).toMatchObject({ name: "STUDIO TWO", own: "kept" });
   });
 
+  it("brings the page's own settings when it replaces the page, if both sites have page fields", () => {
+    const withSets = (name: string) =>
+      defineSite({
+        name,
+        site: { name: f.text() },
+        blocks: { hero: block({ label: "Hero", fields: { title: f.text() } }) },
+        pages: { home: { label: "Home", path: "/" } },
+        pageFields: { colors: f.text() },
+      });
+    const from = withSets("From");
+    const to = withSets("To");
+    const exported = normalizeContent(from, { pages: { home: { settings: { colors: "Night" }, blocks: [] } } });
+    const plan = planImport(to, readTransfer(JSON.parse(JSON.stringify(buildTransfer(from, exported, "home", {})))));
+    expect(plan.settings).toEqual({ colors: "Night" });
+    const start = normalizeContent(to, {});
+    expect(applyImport(start, "home", plan, { mode: "replace", site: false }).pages.home!.settings).toEqual({ colors: "Night" });
+    expect(applyImport(start, "home", plan, { mode: "append", site: false }).pages.home!.settings).toEqual({ colors: "" });
+    // A site without page fields takes none.
+    expect(planImport(destination, readTransfer(buildTransfer(from, exported, "home", {}))).settings).toBeNull();
+  });
+
   it("refuses files that aren't exported pages", () => {
     expect(() => readTransfer({ hello: 1 })).toThrow(/isn't a page/);
     expect(() => readTransfer({ format: "site-editor/page", version: 2 })).toThrow(/newer/);

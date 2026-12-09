@@ -1,5 +1,22 @@
-import { isRecord, normalizeContent, type RawContent, type SiteDef } from "../schema.js";
-import { capturePage, CaptureError, frameName } from "./capture.js";
+import { findPage, isFigmaOnly, isRecord, normalizeContent, type RawContent, type SiteDef } from "../schema.js";
+import { capturePage, CaptureError, combineSvgs, frameName } from "./capture.js";
+
+/** The most pages one Copy for Figma takes. */
+const MAX_CAPTURE_PAGES = 24;
+
+/** Runs `run` over `items`, at most `limit` at a time, keeping their order. */
+async function mapLimit<T, R>(items: readonly T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await run(items[index]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
 import { sendSignInLink } from "./email.js";
 import { isAllowedEmail, readEnv, storageOf, type EditorEnv } from "./env.js";
 import { gitBlobSha, preparePublish, RequestError } from "./files.js";
@@ -195,17 +212,37 @@ export function createEditorRoutes(site: SiteDef, options: EditorRouteOptions = 
       if (!env.local) return fail("Capturing for Figma only runs under `next dev`.", 403);
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const { content, page, width, device } = body ?? {};
-      if (!isRecord(content) || typeof page !== "string" || !site.pages[page]) return fail("Missing content or page.", 400);
+      // One page, or several (`pages`), which come out side by side in one SVG, a frame each.
+      const pages = Array.isArray(body?.pages) ? body.pages : [page];
+      if (!isRecord(content)) return fail("Missing content or page.", 400);
+      // Pages by the draft's own list, since a site's pages can be added and renamed in the editor.
+      const labelOf = (key: string) => findPage(site, isRecord(content.pages) ? (content as { pages: Record<string, unknown> }) : null, key)?.label;
+      if (pages.length === 0 || !pages.every((key): key is string => typeof key === "string" && !!labelOf(key))) return fail("Missing content or page.", 400);
+      if (pages.length > MAX_CAPTURE_PAGES) return fail(`Copy at most ${MAX_CAPTURE_PAGES} pages at a time.`, 400);
       if (typeof width !== "number" || !Number.isInteger(width) || width < 240 || width > 3840) return fail("Unsupported width.", 400);
       try {
+        const canvasUrl = options.canvasUrl ?? `${new URL(request.url).origin}${paths.editPath}/canvas`;
         // Not normalized: the draft may hold data URLs for images that aren't uploaded yet.
-        const captured = await capturePage({
-          canvasUrl: options.canvasUrl ?? `${new URL(request.url).origin}${paths.editPath}/canvas`,
-          content: content as unknown as RawContent,
-          page,
-          width,
-          name: frameName(site.pages[page]!.label, device),
-        });
+        const draft = content as unknown as RawContent;
+        // A page with blocks only in Figma copies comes out as the page with those blocks below it, a gap between.
+        const capture = async (key: string) => {
+          const name = frameName(labelOf(key)!, device);
+          const page = await capturePage({ canvasUrl, content: draft, page: key, width, name });
+          const blocks = Array.isArray(draft.pages?.[key]?.blocks) ? draft.pages[key]!.blocks : [];
+          if (!blocks.some((entry) => isRecord(entry) && isFigmaOnly(entry))) return page;
+          const extraName = frameName(`${labelOf(key)!}, only in Figma`, device);
+          const extra = await capturePage({ canvasUrl, content: draft, page: key, width, name: extraName, part: "figma" });
+          return combineSvgs([{ svg: page, name }, { svg: extra, name: extraName }], { name, direction: "column" });
+        };
+        let captured: string;
+        if (pages.length === 1) captured = await capture(pages[0]!);
+        else {
+          const svgs = await mapLimit(pages, 3, capture);
+          captured = combineSvgs(
+            svgs.map((svg, index) => ({ svg, name: frameName(labelOf(pages[index]!)!, device) })),
+            { name: frameName(`${pages.length} pages`, device) },
+          );
+        }
         return new Response(captured, { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "no-store" } });
       } catch (error) {
         if (error instanceof CaptureError) return fail(error.message, 500);

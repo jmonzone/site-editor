@@ -67,6 +67,13 @@ export const PhoneIcon = () => (
 export const DownloadIcon = () => <Icon><path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></Icon>;
 export const UploadIcon = () => <Icon><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></Icon>;
 export const ChevronIcon = () => <Icon><path d="m9 18 6-6-6-6" /></Icon>;
+/** Two pages, one behind the other: "several pages". */
+export const PagesIcon = () => (
+  <Icon>
+    <path d="M8 7V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-3" />
+    <rect x="4" y="7" width="12" height="14" rx="1" />
+  </Icon>
+);
 export const CameraIcon = () => (
   <Icon>
     <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" />

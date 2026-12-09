@@ -5,7 +5,7 @@ import { Arrow, Photo, sideAttr } from "../ui.js";
 /** One featured story, with the photo full-bleed behind the text or beside it. */
 export default function Cover({ data }: Props<"cover">) {
   return (
-    <section className="t-cover" data-layout={data.layout} {...sideAttr(data.side)}>
+    <section className="t-cover" data-layout={data.layout} {...sideAttr(data.side, data.colors)}>
       <div className="t-cover-media">
         <Photo image={data.image} path="image" className="t-cover-photo" />
       </div>

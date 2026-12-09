@@ -53,12 +53,15 @@ export function isEditorOrigin(origin: string, own: string, allowed: readonly st
   }
 }
 
+/** Which part of a page a capture renders: the page as the site shows it, or its blocks only in Figma copies. */
+export type CapturePart = "page" | "figma";
+
 /**
  * What the canvas exposes at `/edit/canvas?capture`, for the headless browser that captures pages for Figma:
- * render a draft exactly as the live site would, then hand back the page as SVG.
+ * render a draft exactly as the live site would (or the page's Figma-only blocks), then hand back the page as SVG.
  */
 export interface CaptureApi {
-  render(content: RawContent, page: string): Promise<void>;
+  render(content: RawContent, page: string, part?: CapturePart): Promise<void>;
   svg(): Promise<string>;
 }
 

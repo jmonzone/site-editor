@@ -31,31 +31,69 @@ Two ways to run it:
 
 ## Template blocks
 
-A shared library of generic blocks for two-sided sites (e.g. a magazine and a studio), with a theme (palette,
-colours, fonts) and six styles in Site settings. A site built on it is mostly content:
+A shared library of generic blocks for two-sided sites (e.g. a magazine and a studio), with a theme (colour sets,
+fonts) and six styles in Site settings. A site built on it is mostly content:
 
 ```ts
 // lib/schema.ts (plain data, so Site Editor can load it in Node)
-import { templateBlocks, templateSite } from "@jmonzone/site-editor/blocks";
+import { templateBlocks, templatePageFields, templateSite } from "@jmonzone/site-editor/blocks";
 export const schema = defineSite({
   name: "Brand",
   site: { ...templateSite({ name: "Brand", palette, colors, fonts }) },
   blocks: { ...templateBlocks },
   pages: { home: { label: "Home", path: "/" } },
+  pageFields: { ...templatePageFields }, // each page's colour set
 });
 
 // lib/blocks.ts, the canvas page and the route
 import { templateComponents, TemplateLayout, TemplatePage } from "@jmonzone/site-editor/blocks/components";
 export const blocks: BlockComponents<Schema> = { ...templateComponents };
-<TemplateLayout site={content.site}><TemplatePage blocks={content.pages[key].blocks} components={blocks} site={content.site} /></TemplateLayout>
+<TemplateLayout site={content.site} page={content.pages[key].settings}><TemplatePage blocks={content.pages[key].blocks} components={blocks} site={content.site} /></TemplateLayout>
 
 // app/layout.tsx
 import "@jmonzone/site-editor/blocks.css";
 ```
 
-Blocks: header, split, emblem door, feature stack, mosaic, lead story, showcase, cover story, cards, statement, page
-title, photo, video, gallery, text, quote, facts, steps, big links, call to action, inquiry form and footer.
+**Fonts:** headings, text and labels, plus an optional font for the second side's headings ("Same as headings" by
+default), for a second side with a look of its own.
+
+**Colour sets:** Site settings hold a list of named colour sets, each with its own palette and a colour for each
+role. A page uses the first set unless its own Colours (at the top of its panel, with nothing selected) picks
+another, and any section, the header included, can pick its own (for a page that mixes them).
+`templateSite({ palette, colors, colorsName, colorSets })` sets the first set and any more. Content from 0.2.0 kept
+`site.palette` and `site.colors`: move them into `site.colorSets[0]` (with a `name`) when upgrading, or the first set
+starts from the schema's defaults. Before page fields, a header's Colours set the whole page's: move it to the
+page's `settings.colors` when upgrading, or it colours only the header.
+
+Blocks: header, split, emblem door, feature stack, mosaic, mosaic by side (a half per side under a split hero, with rows across both), lead story, showcase, cover story, cards (also as a list with no photos, like an archive, or as big names with one photo beside them), statement, page
+title, photo, video (with an optional heading and a link beside it, such as the channel), gallery, text, quote, facts, steps, big links, call to action, inquiry form, mockup note (a magenta FPO tag saying where motion, 3D or interaction would go) and footer (one band, or a
+half per side with or without a bar under it).
 A demo site can show every block in every style; client sites spread the same blocks into their schemas.
+
+## Pages
+
+The top bar's **Pages** opens every page of the site: open one, tick several to copy for Figma (shift-click ticks a range), and, on a site with
+editable pages, add a page (blank or a copy of another), rename it or give it another address, reorder them and
+delete them. Page edits are draft edits like any other: Undo brings a deleted page back until you save. The open page is
+kept in the editor's address (`?page=/about`), so a refresh comes back to it.
+
+Pages are editable when the site says so: `defineSite({ ..., pages, editablePages: true })`. Then the page list,
+each page's name (`label`) and address (`path`), lives in `content.json` in order, and `pages` is only the list a
+new site starts with. The site finds its pages from its content:
+
+```ts
+import { pageForPath, pageList } from "@jmonzone/site-editor";
+export const generateStaticParams = () => pageList(schema, content).map((page) => ({ slug: page.path.split("/").filter(Boolean) }));
+const key = pageForPath(schema, content, `/${slug.join("/")}`); // then content.pages[key].blocks
+```
+
+**Page fields:** settings every page has, such as its colour set: `defineSite({ ..., pageFields: { colors: f.pick(…) } })`.
+Each page keeps them in `content.pages[key].settings`; the editor shows them under the page's name when nothing is
+selected, a copied page keeps them, and Export / Import page carries them when an import replaces the page. Pass them
+to the layout, which receives them as `page`: `<SiteLayout site={content.site} page={content.pages[key].settings}>`.
+The canvas does this itself.
+
+Without it, pages stay in the schema and the Pages window only opens and copies them.
 
 ## Export and import pages
 
@@ -122,7 +160,9 @@ runs on webpack because Turbopack can't map the source's `./schema.js` imports t
    (`{ src, alt }`, with alt text prompted), `list`, `object`.
 
    **Themes:** `f.palette()` holds a brand's named colours, `f.swatch()` picks one by name (renaming a colour
-   updates every swatch that used it), `f.color()` is a single hex colour and `f.font()` a font from `FONTS`, a
+   updates every swatch that used it; in Site settings a swatch looks for its palette beside it first, so each
+   entry of a list can hold its own), `f.pick({ from })` picks an entry of a list in Site settings by name, such as
+   a colour set (renames follow it too), `f.color()` is a single hex colour and `f.font()` a font from `FONTS`, a
    curated list of free Google Fonts that Figma also has. `themeStyle()` turns them into CSS variables and font
    stylesheets for the site's root element:
 
@@ -220,7 +260,8 @@ message, so Vercel's commit-author checks pass.
 
 ## Copy for Figma (local only)
 
-Under `next dev`, the top bar has **Copy for Figma**. It captures the whole page, as the draft stands, at
+Under `next dev`, the top bar has **Copy for Figma** (the open page; tick several in **Pages** to copy them side by
+side in one paste, a frame each). It captures the whole page, as the draft stands, at
 Figma's frame size for the previewed device, whatever the window size: **1440×1024** for Desktop, **820×1180**
 for Tablet and **390×844** for Phone. The height is what `100vh` means, so a full-screen section comes out one
 frame tall. Switch the preview's device to change it.
@@ -229,6 +270,14 @@ It copies the page as editable layers: SVG as text, which Figma turns into a fra
 device ("Landing: Split gate · Desktop") holding real text (Inter, Source Serif 4…) and vector shapes. Photos and CSS backgrounds
 are embedded already cropped to their box, with any CSS `filter` (blur, brightness) baked in. Blend modes,
 `mask-image` fades, shadows, pseudo-elements and other sites' iframes (video embeds) don't carry over.
+
+**Only in Figma copies.** Any section can be ticked **Only in Figma copies** in its panel, for notes that go with a
+page but aren't part of it, such as a storyboard of motion it will have. The site leaves it out, and so does the
+preview; while editing it shows below the page, after a dashed divider (the outline tags it "Only in Figma"). Copy
+for Figma captures the page, then those sections on their own, and pastes them as one frame: the page's frame on
+top and theirs below it ("…, only in Figma · Desktop"), 200px apart. Several pages copied together each keep their
+own below them. In content.json the section carries `"figmaOnly": true`; it survives normalizing, copying a page
+and Export / Import.
 
 A headless Chromium renders `/edit/canvas?capture` with the draft, and
 [dom-to-svg](https://github.com/sourcegraph/dom-to-svg) turns it into SVG. The site needs

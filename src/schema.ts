@@ -70,16 +70,31 @@ export interface ColorField extends FieldBase {
 
 export interface FontField extends FieldBase {
   kind: "font";
-  /** A family from the font list (FONTS). */
+  /** A family from the font list (FONTS), or "" with `none`. */
   default?: string;
+  /** Lets the font be left unset, shown as this, e.g. "Same as headings". Unset is "". */
+  none?: string;
 }
 
 /** A colour picked from a palette by name, so changing the palette changes everything that uses it. */
 export interface SwatchField extends FieldBase {
   kind: "swatch";
-  /** Where the palette is, from the site fields, e.g. "palette". */
+  /**
+   * Where the palette is, e.g. "palette". In the site settings it's looked for beside the swatch first, then in
+   * each enclosing object out to the site fields, so a list of colour sets can each hold their own palette.
+   */
   palette: string;
   /** The name of the swatch it starts as. */
+  default?: string;
+}
+
+/** One entry of a list in the site settings, picked by its name (e.g. a colour set); "" picks none. */
+export interface PickField extends FieldBase {
+  kind: "pick";
+  /** Where the list is, from the site fields, e.g. "colorSets". Its entries are objects with a `name`. */
+  from: string;
+  /** What picking none means, e.g. "The page's colours". */
+  none?: string;
   default?: string;
 }
 
@@ -111,13 +126,14 @@ export type Field =
   | ColorField
   | FontField
   | SwatchField
+  | PickField
   | ListField<any>
   | ObjectField<any>;
 
 /** The value type a field holds: null too when the field is optional, which means it was removed. */
 export type Infer<F> = F extends { optional: true } ? Present<F> | null : Present<F>;
 
-type Present<F> = F extends { kind: "text" | "textarea" | "url" | "color" | "font" | "swatch" }
+type Present<F> = F extends { kind: "text" | "textarea" | "url" | "color" | "font" | "swatch" | "pick" }
   ? string
   : F extends SelectField<infer V>
     ? V
@@ -163,6 +179,8 @@ export const f = {
     palette: "palette",
     ...options,
   }),
+  /** An entry of the list at `from` in the site settings, by name, e.g. a colour set; "" means none (`none` says what that does). */
+  pick: (options: Omit<PickField, "kind" | "optional">): PickField => ({ kind: "pick", ...options }),
   /** A brand palette: named colours that `f.swatch()` fields pick from. */
   palette: (
     swatches: readonly { name: string; color: string }[] = [],
@@ -230,19 +248,43 @@ export interface SiteDef<
   /** Fields shared by every page: name, contact details, menu links. */
   site: SS;
   blocks: B;
+  /** The site's pages; with `editablePages`, the list a new site starts with. */
   pages: P;
+  /**
+   * The pages live in the content file, each with its name and address, so Site Editor can add, rename, reorder
+   * and delete them. The site then finds its pages with `pageList()` and `pageForPath()`, not `pages`.
+   */
+  editablePages?: boolean;
+  /**
+   * Fields every page has, such as its colour set. They're kept on the page (`settings`), edited at the top of the
+   * page's panel, and handed to the site's layout as `page`.
+   */
+  pageFields?: Shape;
 }
 
 export function defineSite<
   const SS extends Shape,
   const B extends Record<string, BlockDef<any>>,
   const P extends Record<string, PageDef>,
+  const E extends boolean = false,
+  const PF extends Shape = {},
 >(
-  def: Omit<SiteDef<SS, B, P>, "contentFile" | "uploadsDir"> & { contentFile?: string; uploadsDir?: string },
-): SiteDef<SS, B, P> {
+  def: Omit<SiteDef<SS, B, P>, "contentFile" | "uploadsDir" | "editablePages" | "pageFields"> & {
+    contentFile?: string;
+    uploadsDir?: string;
+    editablePages?: E;
+    pageFields?: PF;
+  },
+): SiteDef<SS, B, P> & { editablePages: E; pageFields: PF } {
   const uploadsDir = (def.uploadsDir ?? "public/uploads").replace(/\/+$/, "");
   if (!uploadsDir.startsWith("public/")) throw new Error(`uploadsDir must be inside public/, got "${uploadsDir}"`);
-  return { ...def, contentFile: def.contentFile ?? "content.json", uploadsDir };
+  return {
+    ...def,
+    contentFile: def.contentFile ?? "content.json",
+    uploadsDir,
+    editablePages: (def.editablePages ?? false) as E,
+    pageFields: (def.pageFields ?? {}) as PF,
+  };
 }
 
 /** The URL path uploads are served from, e.g. "public/uploads" → "/uploads". */
@@ -256,12 +298,25 @@ export type SiteData<D extends SiteDef> = InferShape<D["site"]>;
 export type BlockType<D extends SiteDef> = keyof D["blocks"] & string;
 export type BlockData<D extends SiteDef, T extends BlockType<D>> = InferShape<D["blocks"][T]["fields"]>;
 export type BlockOf<D extends SiteDef, T extends BlockType<D> = BlockType<D>> = {
-  [K in T]: { id: string; type: K; data: BlockData<D, K> };
+  [K in T]: { id: string; type: K; data: BlockData<D, K>; figmaOnly?: true };
 }[T];
+
+/** A page's own settings, from the site's `pageFields`. */
+export type PageSettings<D extends SiteDef> = D extends { pageFields: infer PF extends Shape } ? InferShape<PF> : Record<string, never>;
+
+/** A page in the content of a site with `editablePages`: its name and address with its settings and blocks. */
+export interface EditablePage<D extends SiteDef> {
+  label: string;
+  path: string;
+  settings: PageSettings<D>;
+  blocks: BlockOf<D>[];
+}
 
 export interface Content<D extends SiteDef> {
   site: SiteData<D>;
-  pages: { [P in keyof D["pages"]]: { blocks: BlockOf<D>[] } };
+  pages: D extends { editablePages: true }
+    ? Record<string, EditablePage<D>>
+    : { [P in keyof D["pages"]]: { settings: PageSettings<D>; blocks: BlockOf<D>[] } };
 }
 
 /** Props every block component receives. */
@@ -277,11 +332,28 @@ export interface RawBlock {
   id: string;
   type: string;
   data: Record<string, unknown>;
+  /**
+   * Only in Figma copies: left out of the site (and the editor's preview); Copy for Figma puts it below the page,
+   * with a gap, as a frame of its own. For notes that go with a page, such as a storyboard of motion it will have.
+   */
+  figmaOnly?: true;
+}
+
+/** Whether a block is only in Figma copies, not on the site. */
+export const isFigmaOnly = (entry: { figmaOnly?: unknown }) => entry.figmaOnly === true;
+
+export interface RawPage {
+  blocks: RawBlock[];
+  /** With `editablePages`: the page's name and address. */
+  label?: string;
+  path?: string;
+  /** The page's own settings, from the site's `pageFields`. */
+  settings?: Record<string, unknown>;
 }
 
 export interface RawContent {
   site: Record<string, unknown>;
-  pages: Record<string, { blocks: RawBlock[] }>;
+  pages: Record<string, RawPage>;
 }
 
 // ---------------------------------------------------------------------------
@@ -313,8 +385,9 @@ export function defaultValue(field: Field): unknown {
     case "color":
       return field.default ?? "#000000";
     case "font":
-      return field.default ?? "Inter";
+      return field.default ?? (field.none !== undefined ? "" : "Inter");
     case "swatch":
+    case "pick":
       return field.default ?? "";
     case "list":
       return field.default ? structuredClone(field.default) : [];
@@ -352,8 +425,9 @@ export function normalizeValue(field: Field, value: unknown): unknown {
     case "color":
       return typeof value === "string" && HEX.test(value) ? value.toLowerCase() : defaultValue(field);
     case "font":
-      return typeof value === "string" && findFont(value) ? value : defaultValue(field);
+      return typeof value === "string" && (findFont(value) || (value === "" && field.none !== undefined)) ? value : defaultValue(field);
     case "swatch":
+    case "pick":
       return typeof value === "string" ? value : defaultValue(field);
     case "list":
       return Array.isArray(value) ? value.map((entry) => normalizeValue(field.item as Field, entry)) : defaultValue(field);
@@ -368,6 +442,11 @@ export function normalizeValue(field: Field, value: unknown): unknown {
 
 export const siteField = (def: SiteDef): ObjectField => ({ kind: "object", shape: def.site, label: "Site settings" });
 
+/** The fields every page has (`pageFields`), as one object field. */
+export const pageField = (def: SiteDef): ObjectField => ({ kind: "object", shape: def.pageFields ?? {}, label: "Page settings" });
+
+export const hasPageFields = (def: SiteDef) => Object.keys(def.pageFields ?? {}).length > 0;
+
 export const blockField = (def: SiteDef, type: string): ObjectField | null => {
   const blockDef = def.blocks[type];
   return blockDef ? { kind: "object", shape: blockDef.fields, label: blockDef.label } : null;
@@ -381,17 +460,86 @@ export function newBlock(def: SiteDef, type: string): RawBlock {
   return { id: newId(), type, data: data as Record<string, unknown> };
 }
 
+// ---------------------------------------------------------------------------
+// Pages
+// ---------------------------------------------------------------------------
+
+/** A page key: starts with a letter, so object order (the page order) is kept. */
+export const PAGE_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+/** Addresses Site Editor and Next use, which a page can't have. */
+const RESERVED_PATHS = /^\/(edit|api|_next)(\/|$)/;
+
+/**
+ * Cleans a page address: lowercase, words joined by hyphens, one leading slash, none at the end, e.g.
+ * "Landing / Split Hero" → "/landing/split-hero". Null if nothing is left or it's one Site Editor uses.
+ */
+export function normalizePath(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const segments = value
+    .toLowerCase()
+    .split("/")
+    .map((segment) => segment.trim().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, ""))
+    .filter(Boolean);
+  const path = `/${segments.join("/")}`;
+  return value.trim() === "" || RESERVED_PATHS.test(path) ? null : path;
+}
+
+export interface PageEntry {
+  key: string;
+  label: string;
+  path: string;
+}
+
+/** The site's pages in order: from the content with `editablePages`, else from the schema. */
+export function pageList(def: SiteDef, content: { pages: Record<string, unknown> } | null | undefined): PageEntry[] {
+  if (def.editablePages && content && Object.keys(content.pages).length) {
+    return Object.entries(content.pages).map(([key, page]) => {
+      const entry = isRecord(page) ? page : {};
+      return {
+        key,
+        label: typeof entry.label === "string" ? entry.label : (def.pages[key]?.label ?? key),
+        path: typeof entry.path === "string" ? entry.path : (def.pages[key]?.path ?? `/${key}`),
+      };
+    });
+  }
+  return Object.entries(def.pages).map(([key, page]) => ({ key, label: page.label, path: page.path }));
+}
+
+/** One page's entry, or undefined if the site has no such page. */
+export const findPage = (def: SiteDef, content: { pages: Record<string, unknown> } | null | undefined, key: string) =>
+  pageList(def, content).find((entry) => entry.key === key);
+
+/** The key of the page at an address, e.g. "/" → "home". */
+export const pageForPath = (def: SiteDef, content: { pages: Record<string, unknown> } | null | undefined, path: string) =>
+  pageList(def, content).find((entry) => entry.path === path)?.key;
+
+/** A page key made from a name, unique among `taken`, e.g. "Home option 7" → "homeOption7". */
+export function pageKeyFor(label: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  const words = label.normalize("NFKD").replace(/[^A-Za-z0-9 ]+/g, " ").trim().split(/\s+/).filter(Boolean);
+  let base = words.map((word, index) => (index === 0 ? word.toLowerCase() : word[0]!.toUpperCase() + word.slice(1).toLowerCase())).join("");
+  if (!/^[A-Za-z]/.test(base)) base = `page${base}`;
+  base = base.slice(0, 48);
+  let key = base;
+  for (let n = 2; used.has(key); n++) key = `${base}${n}`;
+  return key;
+}
+
 /** Makes raw JSON safe for the editor and the site: every page and block has the shape its fields describe. */
 export function normalizeContent(def: SiteDef, raw: unknown): RawContent {
   const root = isRecord(raw) ? raw : {};
   const pagesIn = isRecord(root.pages) ? root.pages : {};
-  const pages: Record<string, { blocks: RawBlock[] }> = {};
-  for (const key of Object.keys(def.pages)) {
+  const pages: Record<string, RawPage> = {};
+  // With editable pages the content's list is the site's, once it has one; else the schema's.
+  const keys = def.editablePages && Object.keys(pagesIn).some((key) => PAGE_KEY.test(key)) ? Object.keys(pagesIn).filter((key) => PAGE_KEY.test(key)) : Object.keys(def.pages);
+  const paths = new Set<string>();
+  for (const key of keys) {
     const page = isRecord(pagesIn[key]) ? pagesIn[key] : {};
     const blocks = Array.isArray(page.blocks) ? page.blocks.filter(isRecord) : [];
     const seen = new Set<string>();
     pages[key] = {
       ...page,
+      ...(hasPageFields(def) ? { settings: normalizeValue(pageField(def), page.settings) as Record<string, unknown> } : {}),
       blocks: blocks.map((entry) => {
         let id = typeof entry.id === "string" && BLOCK_ID.test(entry.id) ? entry.id : newId();
         while (seen.has(id)) id = newId();
@@ -399,9 +547,20 @@ export function normalizeContent(def: SiteDef, raw: unknown): RawContent {
         const type = typeof entry.type === "string" ? entry.type : "unknown";
         const field = blockField(def, type);
         const data = field ? normalizeValue(field, entry.data) : isRecord(entry.data) ? entry.data : {};
-        return { ...entry, id, type, data: data as Record<string, unknown> };
+        const { figmaOnly: _figmaOnly, ...rest } = entry;
+        return { ...rest, id, type, data: data as Record<string, unknown>, ...(isFigmaOnly(entry) ? { figmaOnly: true as const } : {}) };
       }),
     };
+    if (def.editablePages) {
+      // Every page gets a name and a unique address; a clash gets a number on the end.
+      const label = typeof page.label === "string" && page.label.trim() ? page.label : (def.pages[key]?.label ?? key);
+      const wanted = normalizePath(page.path) ?? normalizePath(def.pages[key]?.path) ?? (def.pages[key]?.path === "/" ? "/" : `/${key.toLowerCase()}`);
+      let path = wanted;
+      for (let n = 2; paths.has(path); n++) path = `${wanted === "/" ? "/page" : wanted}-${n}`;
+      paths.add(path);
+      const { label: _label, path: _path, ...rest } = pages[key]!;
+      pages[key] = { label, path, ...rest };
+    }
   }
   return { ...root, site: normalizeValue(siteField(def), root.site) as Record<string, unknown>, pages };
 }

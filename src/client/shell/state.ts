@@ -31,7 +31,8 @@ export interface EditorState {
 }
 
 export type EditorAction =
-  | { type: "change"; draft: RawContent; select?: Target | null; upload?: Upload; uploads?: Upload[]; coalesceKey?: string; reveal?: boolean }
+  /** An edit. `page` opens a page with it, e.g. one just added. */
+  | { type: "change"; draft: RawContent; select?: Target | null; upload?: Upload; uploads?: Upload[]; coalesceKey?: string; reveal?: boolean; page?: string }
   | { type: "select"; target: Target | null; reveal?: boolean }
   | { type: "page"; page: string }
   | { type: "undo" }
@@ -67,9 +68,23 @@ const validSelection = (content: RawContent, page: string, target: Target | null
   target && (isSiteTarget(target) && target.path.length === 0 ? true : targetExists(content, page, target)) ? target : null;
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
+  const next = reduce(state, action);
+  // A page that was deleted, or undone away, can't stay open: open the first one left.
+  if (next !== state && !next.draft.pages[next.page]) {
+    const first = Object.keys(next.draft.pages)[0];
+    if (first) return { ...next, page: first, selection: null, reveal: false };
+  }
+  return next;
+}
+
+function reduce(state: EditorState, action: EditorAction): EditorState {
   switch (action.type) {
     case "change": {
       if (action.draft === state.draft && !action.upload && !action.uploads?.length) return state;
+      if (action.page && action.draft.pages[action.page]) {
+        // Opening a page with the edit (a new one, say): nothing on the old page stays selected.
+        return { ...reduce(state, { ...action, page: undefined, select: null }), page: action.page };
+      }
       const now = Date.now();
       const coalesce =
         !!action.coalesceKey && state.lastChange?.key === action.coalesceKey && now - state.lastChange.at < COALESCE_MS;

@@ -2,31 +2,41 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
+  addPage,
+  deletePages,
   duplicateTarget,
   insertBlock,
   insertItemAfter,
   isBlockTarget,
   isItemTarget,
   labelForTarget,
+  movePage,
   moveTarget,
   owningTarget,
-  palettePaths,
+  pageBlocks,
+  pageProblem,
+  matchesNamedList,
+  namedLists,
   parentTarget,
   removeTarget,
   renameSwatch,
+  resolvePalettePath,
   replaceStrings,
+  setFigmaOnly,
   setTargetValue,
+  PAGE_ROOT,
   SITE_ROOT,
   targetKey,
+  updatePage,
   type Edit,
   type Target,
 } from "../../content.js";
 import { isCanvasMessage, type BlockAction, type CanvasMessage, type CanvasMode, type ShellState } from "../../protocol.js";
-import { newBlock, normalizeContent, publicUploadsPath, type RawContent, type Seg, type SiteDef } from "../../schema.js";
-import { DesktopIcon, DownloadIcon, ExternalIcon, HistoryIcon, PhoneIcon, RedoIcon, TabletIcon, UndoIcon, UploadIcon } from "../icons.js";
+import { findPage, isFigmaOnly, newBlock, normalizeContent, pageForPath, pageList, publicUploadsPath, type RawContent, type Seg, type SiteDef } from "../../schema.js";
+import { DesktopIcon, DownloadIcon, ExternalIcon, HistoryIcon, PagesIcon, PhoneIcon, RedoIcon, TabletIcon, UndoIcon, UploadIcon } from "../icons.js";
 import { applyImport, buildTransfer, planImport, readTransfer, transferImages, type ImportPlan } from "../../transfer.js";
 import { CaptureButton } from "./CaptureButton.js";
-import { AddBlockDialog, ConflictDialog, HistoryDialog, ImportDialog, RestoreDialog } from "./dialogs.js";
+import { AddBlockDialog, ConflictDialog, HistoryDialog, ImportDialog, PagesDialog, RestoreDialog, type PagesActions } from "./dialogs.js";
 import type { FieldHandlers } from "./Fields.js";
 import { Panel } from "./Panel.js";
 import { editorReducer, initialState, referencedUploads, type Upload } from "./state.js";
@@ -64,6 +74,7 @@ const DEVICES: { value: Device; label: string; width: string; captureWidth: numb
 type Dialog =
   | { kind: "add"; after: string | null }
   | { kind: "history" }
+  | { kind: "pages" }
   | { kind: "import"; plan: ImportPlan; assets: Record<string, string> }
   | { kind: "conflict"; sha: string | null; content: RawContent }
   | { kind: "restore"; savedAt: number; draft: RawContent; uploads: Record<string, Upload> };
@@ -121,8 +132,10 @@ export function EditorShell({
   home,
   canCapture = false,
 }: EditorShellProps) {
-  const pages = Object.keys(site.pages);
-  const [state, dispatch] = useReducer(editorReducer, undefined, () => initialState(initialContent, initialSha, pages[0] ?? "home"));
+  const [state, dispatch] = useReducer(editorReducer, undefined, () => initialState(initialContent, initialSha, pageList(site, initialContent)[0]?.key ?? "home"));
+  // The draft's pages: a site with editable pages can add, rename, reorder and delete them.
+  const pages = useMemo(() => pageList(site, state.draft), [site, state.draft]);
+  const pageOf = (key: string) => pages.find((entry) => entry.key === key);
   const [mode, setMode] = useState<CanvasMode>("edit");
   const [device, setDevice] = useState<Device>("desktop");
   const captureWidth = DEVICES.find((entry) => entry.value === device)!.captureWidth;
@@ -134,6 +147,8 @@ export function EditorShell({
   /** Set once the listener below is on: a canvas that loads first would say "ready" to nobody and stay blank. */
   const [frameSrc, setFrameSrc] = useState<string | undefined>(undefined);
   const [capturing, setCapturing] = useState(false);
+  /** The pages last copied together, ticked again the next time. */
+  const [capturePages, setCapturePages] = useState<string[] | null>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const stateRef = useRef(state);
@@ -175,22 +190,41 @@ export function EditorShell({
   useEffect(() => {
     if (restored.current) return;
     restored.current = true;
-    let saved: SavedDraft | null = null;
-    try {
-      saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
-    } catch {
-      saved = null;
-    }
-    if (!saved?.draft) return;
-    const draft = normalizeContent(site, saved.draft);
-    if (JSON.stringify(draft) === JSON.stringify(initialContent)) return;
-    if (saved.baseSha === initialSha) {
-      dispatch({ type: "restore", draft, uploads: saved.uploads ?? {} });
-      notify({ tone: "info", text: "Brought back your unpublished changes.", action: { label: "Undo", run: () => dispatch({ type: "undo" }) } });
-    } else {
+    // Brings back a backed-up draft; returns the content the editor opens with.
+    const restore = (): RawContent => {
+      let saved: SavedDraft | null = null;
+      try {
+        saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+      } catch {
+        saved = null;
+      }
+      if (!saved?.draft) return initialContent;
+      const draft = normalizeContent(site, saved.draft);
+      if (JSON.stringify(draft) === JSON.stringify(initialContent)) return initialContent;
+      if (saved.baseSha === initialSha) {
+        dispatch({ type: "restore", draft, uploads: saved.uploads ?? {} });
+        notify({ tone: "info", text: "Brought back your unpublished changes.", action: { label: "Undo", run: () => dispatch({ type: "undo" }) } });
+        return draft;
+      }
       setDialog({ kind: "restore", savedAt: saved.savedAt, draft, uploads: saved.uploads ?? {} });
-    }
+      return initialContent;
+    };
+    const content = restore();
+    // Reopen the page that was open before a refresh: its address (or key) is in the editor's URL.
+    const wanted = new URLSearchParams(window.location.search).get("page");
+    const key = wanted ? (pageForPath(site, content, wanted) ?? (content.pages[wanted] ? wanted : undefined)) : undefined;
+    if (key) dispatch({ type: "page", page: key });
   }, [initialContent, initialSha, notify, site, storageKey]);
+
+  // Keep the open page in the editor's URL (?page=/about), so a refresh comes back to it.
+  const openPath = findPage(site, state.draft, state.page)?.path ?? state.page;
+  useEffect(() => {
+    if (!restored.current) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("page") === openPath) return;
+    url.searchParams.set("page", openPath);
+    window.history.replaceState(window.history.state, "", url);
+  }, [openPath]);
 
   useEffect(() => {
     if (!restored.current || dialog?.kind === "restore") return;
@@ -238,38 +272,46 @@ export function EditorShell({
     [apply, notify, site],
   );
 
-  const palettes = useMemo(() => palettePaths(site), [site]);
-  const handlers = useMemo<FieldHandlers>(() => {
-    return {
+  const named = useMemo(() => namedLists(site), [site]);
+  // Fields edit the selection's values; the page's own settings, shown in its panel, have handlers of their own.
+  const [handlers, pageHandlers] = useMemo<[FieldHandlers, FieldHandlers]>(() => {
+    const make = (rootOf: () => string | null): FieldHandlers => ({
       change(path: Seg[], value: unknown) {
-        const { draft, page, selection } = stateRef.current;
-        if (!selection) return;
-        const target = { root: selection.root, path };
+        const { draft, page } = stateRef.current;
+        const root = rootOf();
+        if (!root) return;
+        const target = { root, path };
         let next = setTargetValue(draft, page, target, value);
-        // Renaming a palette colour: settings that used the old name follow it.
+        // Renaming a palette colour or a colour set: fields that used the old name follow it.
         const last = path.length - 1;
-        if (selection.root === SITE_ROOT && path[last] === "name" && typeof path[last - 1] === "number") {
-          const palette = path.slice(0, last - 1).join(".");
-          if (palettes.has(palette)) {
+        if (root === SITE_ROOT && path[last] === "name" && typeof path[last - 1] === "number") {
+          const list = path.slice(0, last - 1).join(".");
+          if (matchesNamedList(named, list)) {
             const before = getSiteValue(draft, path);
-            if (typeof before === "string" && typeof value === "string") next = renameSwatch(site, next, palette, before, value);
+            if (typeof before === "string" && typeof value === "string") next = renameSwatch(site, next, list, before, value);
           }
         }
         dispatch({ type: "change", draft: next, coalesceKey: targetKey(target) });
       },
       siteValue: (path: Seg[]) => getSiteValue(stateRef.current.draft, path),
+      palette(path: Seg[], palette: string) {
+        const { draft } = stateRef.current;
+        const where = rootOf() === SITE_ROOT ? resolvePalettePath(draft.site, path, palette) : palette.split(".");
+        return getSiteValue(draft, where);
+      },
       select(path: Seg[]) {
-        const selection = stateRef.current.selection;
-        if (selection) dispatch({ type: "select", target: { root: selection.root, path }, reveal: true });
+        const root = rootOf();
+        // The page's settings aren't something to select: they stay in the page's panel.
+        if (root && root !== PAGE_ROOT) dispatch({ type: "select", target: { root, path }, reveal: true });
       },
       async upload(path: Seg[], file: File, kind: "image" | "file") {
-        const selection = stateRef.current.selection;
-        if (!selection) return null;
+        const root = rootOf();
+        if (!root) return null;
         try {
           const upload = await prepareUpload(file, kind, publicUploadsPath(site));
           // Read the draft after the await: it may have changed while the file was processed.
           const { draft, page } = stateRef.current;
-          dispatch({ type: "change", draft: setTargetValue(draft, page, { root: selection.root, path }, upload.path), upload });
+          dispatch({ type: "change", draft: setTargetValue(draft, page, { root, path }, upload.path), upload });
           return null;
         } catch (error) {
           const message = (error as Error).message;
@@ -278,8 +320,9 @@ export function EditorShell({
         }
       },
       previewUrl: (src: string) => stateRef.current.uploads[src]?.dataUrl ?? onSite(src),
-    };
-  }, [notify, site, onSite, palettes]);
+    });
+    return [make(() => stateRef.current.selection?.root ?? null), make(() => PAGE_ROOT)];
+  }, [notify, site, onSite, named]);
 
   // ---------------------------------------------------------------------------
   // The canvas
@@ -320,7 +363,7 @@ export function EditorShell({
           dispatch({ type: "select", target: owningTarget(message.target) });
           return setFocus({ ...message.target });
         case "navigate": {
-          const next = pages.find((key) => site.pages[key]?.path === message.path);
+          const next = pageForPath(site, stateRef.current.draft, message.path);
           if (next) dispatch({ type: "page", page: next });
           else notify({ tone: "info", text: `${message.path} isn't a page you can edit here.` });
         }
@@ -372,7 +415,7 @@ export function EditorShell({
           }
           if (status.deployedSha === commit) {
             setPublishing("idle");
-            notify({ tone: "success", text: "Your changes are live.", link: { label: "View site", href: site.pages[stateRef.current.page]?.path ?? "/" } });
+            notify({ tone: "success", text: "Your changes are live.", link: { label: "View site", href: findPage(site, stateRef.current.draft, stateRef.current.page)?.path ?? "/" } });
             return;
           }
         } catch {
@@ -463,7 +506,7 @@ export function EditorShell({
       const file = new Blob([JSON.stringify(buildTransfer(site, draft, page, assets))], { type: "application/json" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(file);
-      const label = (site.pages[page]?.label ?? page).replace(/\s*[:/\\]\s*/g, " - ").replace(/[*?"<>|]/g, "");
+      const label = (findPage(site, draft, page)?.label ?? page).replace(/\s*[:/\\]\s*/g, " - ").replace(/[*?"<>|]/g, "");
       link.download = `${label} (${site.name}).page.json`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
@@ -517,8 +560,43 @@ export function EditorShell({
     });
   }
 
-  async function copyForFigma() {
+  /** Adding, renaming, reordering and deleting pages, as draft edits: Undo takes them back until the next Save. */
+  const pageActions: Omit<PagesActions, "onOpen" | "onCopy"> = {
+    onAdd(page) {
+      const { draft } = stateRef.current;
+      const problem = pageProblem(draft, null, page.label, page.path);
+      if (problem) return problem;
+      const added = addPage(draft, page);
+      dispatch({ type: "change", draft: added.content, page: added.key });
+      notify({ tone: "success", text: `Added ${page.label.trim()}. Save to keep it.`, action: { label: "Undo", run: () => dispatch({ type: "undo" }) } });
+      return null;
+    },
+    onUpdate(key, changes) {
+      const { draft } = stateRef.current;
+      const problem = pageProblem(draft, key, changes.label, changes.path);
+      if (problem) return problem;
+      dispatch({ type: "change", draft: updatePage(draft, key, changes) });
+      return null;
+    },
+    onMove(key, delta) {
+      dispatch({ type: "change", draft: movePage(stateRef.current.draft, key, delta) });
+    },
+    onDelete(keys) {
+      const { draft } = stateRef.current;
+      const names = keys.map((key) => findPage(site, draft, key)?.label ?? key);
+      dispatch({ type: "change", draft: deletePages(draft, keys) });
+      notify({
+        tone: "info",
+        text: `Deleted ${names.length === 1 ? names[0] : `${names.length} pages`}. Save to make it final.`,
+        action: { label: "Undo", run: () => dispatch({ type: "undo" }) },
+      });
+    },
+  };
+
+  /** Copies the open page, or `chosen` pages side by side, a frame each. */
+  async function copyForFigma(chosen?: string[]) {
     const { draft, uploads, page } = stateRef.current;
+    const several = chosen && chosen.length > 1 ? chosen : null;
     const width = captureWidth;
     const deviceLabel = DEVICES.find((entry) => entry.value === device)!.label;
     const assets = Object.fromEntries(Object.values(uploads).map((upload) => [upload.path, upload.dataUrl]));
@@ -528,7 +606,7 @@ export function EditorShell({
     const captured = fetch(`${apiPath}/capture`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: replaceStrings(draft, assets), page, width, device: deviceLabel }),
+      body: JSON.stringify({ content: replaceStrings(draft, assets), page: chosen?.[0] ?? page, pages: several ?? undefined, width, device: deviceLabel }),
     }).then(async (response) => {
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? `Capturing failed (${response.status}).`);
       return response.blob();
@@ -537,14 +615,22 @@ export function EditorShell({
 
     try {
       await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
-      notify({ tone: "success", text: `Copied the page as layers (${deviceLabel}, ${width}px wide). Paste it into Figma.` });
+      notify({
+        tone: "success",
+        text: several
+          ? `Copied ${several.length} pages as layers, side by side (${deviceLabel}, ${width}px wide). Paste them into Figma.`
+          : pageBlocks(draft, chosen?.[0] ?? page).some(isFigmaOnly)
+            ? `Copied the page as layers, with its Figma-only sections below it (${deviceLabel}, ${width}px wide). Paste it into Figma.`
+            : `Copied the page as layers (${deviceLabel}, ${width}px wide). Paste it into Figma.`,
+      });
     } catch {
       try {
         const blob = await captured;
         const link = document.createElement("a");
         link.href = URL.createObjectURL(blob);
         // Figma names a dropped file's frame after the file, so it's named after the page and device too.
-        const label = (site.pages[page]?.label ?? page).replace(/\s*[:/\\]\s*/g, " - ").replace(/[*?"<>|]/g, "");
+        const one = chosen?.[0] ?? page;
+        const label = (several ? `${several.length} pages` : (findPage(site, draft, one)?.label ?? one)).replace(/\s*[:/\\]\s*/g, " - ").replace(/[*?"<>|]/g, "");
         link.download = `${label} - ${deviceLabel}.svg`;
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
@@ -593,13 +679,17 @@ export function EditorShell({
           <span className="se-brand">{site.name}</span>
           {pages.length > 1 && (
             <select className="se-input se-page-select" aria-label="Page" value={state.page} onChange={(event) => dispatch({ type: "page", page: event.target.value })}>
-              {pages.map((key) => (
-                <option key={key} value={key}>
-                  {site.pages[key]!.label}
+              {pages.map((entry) => (
+                <option key={entry.key} value={entry.key}>
+                  {entry.label}
                 </option>
               ))}
             </select>
           )}
+          <button type="button" className="se-button" onClick={() => setDialog({ kind: "pages" })} title={site.editablePages ? "Open, add, rename, reorder, delete and copy pages" : "Open and copy pages"}>
+            <PagesIcon />
+            Pages
+          </button>
         </div>
 
         <div className="se-topbar-group">
@@ -617,7 +707,7 @@ export function EditorShell({
               </button>
             ))}
           </div>
-          {canCapture && <CaptureButton busy={capturing} width={captureWidth} onCopy={copyForFigma} />}
+          {canCapture && <CaptureButton busy={capturing} width={captureWidth} onCopy={() => void copyForFigma()} />}
         </div>
 
         <div className="se-topbar-group">
@@ -647,7 +737,7 @@ export function EditorShell({
               if (file) void chooseImport(file);
             }}
           />
-          <a className="se-icon-button" href={onSite(site.pages[state.page]?.path ?? "/")} target="_blank" rel="noreferrer" aria-label="View live site (opens in a new tab)" title="View live site">
+          <a className="se-icon-button" href={onSite(pageOf(state.page)?.path ?? "/")} target="_blank" rel="noreferrer" aria-label="View live site (opens in a new tab)" title="View live site">
             <ExternalIcon />
           </a>
           <span className="se-status" role="status" data-dirty={dirty || undefined}>
@@ -725,9 +815,14 @@ export function EditorShell({
             selection={state.selection}
             focus={focus}
             handlers={handlers}
+            pageHandlers={pageHandlers}
             onSelect={(target) => dispatch({ type: "select", target, reveal: true })}
             onAction={runAction}
             onAddBlock={(after) => setDialog({ kind: "add", after })}
+            onFigmaOnly={(id, on) => {
+              const { draft, page } = stateRef.current;
+              apply(setFigmaOnly(draft, page, id, on));
+            }}
           />
         </aside>
       </div>
@@ -747,9 +842,33 @@ export function EditorShell({
         <ImportDialog
           site={site}
           plan={dialog.plan}
-          pageLabel={site.pages[state.page]?.label ?? state.page}
+          pageLabel={pageOf(state.page)?.label ?? state.page}
           onImport={(options) => void runImport(dialog.plan, dialog.assets, options)}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "pages" && (
+        <PagesDialog
+          pages={pages}
+          current={state.page}
+          initial={capturePages ?? [state.page]}
+          device={DEVICES.find((entry) => entry.value === device)!.label}
+          width={captureWidth}
+          onClose={() => setDialog(null)}
+          actions={{
+            onOpen: (key) => {
+              dispatch({ type: "page", page: key });
+              setDialog(null);
+            },
+            onCopy: canCapture
+              ? (chosen) => {
+                  setCapturePages(chosen);
+                  setDialog(null);
+                  void copyForFigma(chosen);
+                }
+              : undefined,
+            ...(site.editablePages ? pageActions : {}),
+          }}
         />
       )}
       {dialog?.kind === "history" && <HistoryDialog apiPath={apiPath} onOpen={openVersion} onClose={() => setDialog(null)} />}

@@ -5,6 +5,7 @@ import {
   blockSummary,
   canMoveTarget,
   fieldForTarget,
+  findBlock,
   formatPath,
   getTargetValue,
   isBlockTarget,
@@ -17,7 +18,7 @@ import {
   type Target,
 } from "../../content.js";
 import type { BlockAction } from "../../protocol.js";
-import type { ListField, RawContent, SiteDef } from "../../schema.js";
+import { findPage, hasPageFields, isFigmaOnly, normalizeValue, pageField, type ListField, type RawContent, type SiteDef } from "../../schema.js";
 import { BackIcon, CopyIcon, DownIcon, PlusIcon, SettingsIcon, TrashIcon, UpIcon } from "../icons.js";
 import { controlIn, FieldControl, type FieldHandlers } from "./Fields.js";
 
@@ -29,9 +30,13 @@ interface PanelProps {
   /** A field to focus in the inspector, chosen on the page. */
   focus: Target | null;
   handlers: FieldHandlers;
+  /** For the open page's own settings, shown at the top of its outline. */
+  pageHandlers: FieldHandlers;
   onSelect(target: Target | null): void;
   onAction(action: BlockAction, target: Target): void;
   onAddBlock(after: string | null): void;
+  /** Puts a block only in Figma copies (below the page there, not on the site), or back on the page. */
+  onFigmaOnly(id: string, on: boolean): void;
 }
 
 
@@ -39,12 +44,18 @@ export function Panel(props: PanelProps) {
   return props.selection ? <Inspector {...props} selection={props.selection} /> : <PageOutline {...props} />;
 }
 
-function PageOutline({ site, content, page, onSelect, onAction, onAddBlock }: PanelProps) {
+function PageOutline({ site, content, page, pageHandlers, onSelect, onAction, onAddBlock }: PanelProps) {
   const blocks = pageBlocks(content, page);
+  const settings = pageField(site);
   return (
     <div className="se-panel-scroll">
       <section className="se-panel-section">
-        <h2 className="se-panel-title">{site.pages[page]?.label ?? "Page"}</h2>
+        <h2 className="se-panel-title">{findPage(site, content, page)?.label ?? "Page"}</h2>
+        {hasPageFields(site) && (
+          <div className="se-page-settings">
+            <FieldControl field={settings} value={normalizeValue(settings, content.pages[page]?.settings)} path={[]} handlers={pageHandlers} bare />
+          </div>
+        )}
         <p className="se-help">Sections on this page, top to bottom.</p>
         <ol className="se-outline">
           {blocks.map((entry, index) => {
@@ -53,7 +64,10 @@ function PageOutline({ site, content, page, onSelect, onAction, onAddBlock }: Pa
             return (
               <li key={entry.id} className="se-outline-row">
                 <button type="button" className="se-outline-open" onClick={() => onSelect(target)}>
-                  <span className="se-outline-label">{label}</span>
+                  <span className="se-outline-label">
+                    {label}
+                    {isFigmaOnly(entry) && <span className="se-outline-tag">Only in Figma</span>}
+                  </span>
                   {detail && <span className="se-outline-detail">{detail}</span>}
                 </button>
                 <span className="se-list-actions">
@@ -95,7 +109,7 @@ function PageOutline({ site, content, page, onSelect, onAction, onAddBlock }: Pa
   );
 }
 
-function Inspector({ site, content, page, selection, focus, handlers, onSelect, onAction }: PanelProps & { selection: Target }) {
+function Inspector({ site, content, page, selection, focus, handlers, onSelect, onAction, onFigmaOnly }: PanelProps & { selection: Target }) {
   const body = useRef<HTMLDivElement>(null);
   const field = fieldForTarget(site, content, page, selection);
   const value = getTargetValue(content, page, selection);
@@ -124,6 +138,7 @@ function Inspector({ site, content, page, selection, focus, handlers, onSelect, 
     change: (path, next) => handlers.change([...selection.path, ...path], next),
     select: (path) => handlers.select([...selection.path, ...path]),
     upload: (path, file, kind) => handlers.upload([...selection.path, ...path], file, kind),
+    palette: (path, palette) => handlers.palette([...selection.path, ...path], palette),
   };
 
   return (
@@ -166,6 +181,21 @@ function Inspector({ site, content, page, selection, focus, handlers, onSelect, 
               <TrashIcon />
               Delete
             </button>
+          </div>
+        )}
+        {isBlockTarget(selection) && (
+          <div className="se-field se-check se-figma-toggle">
+            <input
+              id="se-figma-only"
+              type="checkbox"
+              checked={isFigmaOnly(findBlock(content, page, selection.root)?.block ?? {})}
+              aria-describedby="se-figma-only-help"
+              onChange={(event) => onFigmaOnly(selection.root, event.target.checked)}
+            />
+            <label htmlFor="se-figma-only">Only in Figma copies</label>
+            <p id="se-figma-only-help" className="se-help">
+              Not on the site. Copy for Figma puts it below the page, with a gap: for notes such as a storyboard.
+            </p>
           </div>
         )}
       </div>

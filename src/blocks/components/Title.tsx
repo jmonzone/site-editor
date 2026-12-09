@@ -5,7 +5,7 @@ import { Credits, sideAttr } from "../ui.js";
 /** The page's heading: an article's headline and byline, or a case study's title and client. */
 export default function Title({ data }: Props<"title">) {
   return (
-    <section className="t-title" data-align={data.align} {...sideAttr(data.side)}>
+    <section className="t-title" data-align={data.align} {...sideAttr(data.side, data.colors)}>
       <div className="t-wrap">
         {data.kicker && (
           <p className="t-kicker" {...field("kicker")}>

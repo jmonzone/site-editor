@@ -6,7 +6,7 @@ import { sideAttr } from "../ui.js";
 /** An inquiry form laid out but not connected to anything yet. */
 export default function Form({ id, data }: Props<"form">) {
   return (
-    <section className="t-form" {...sideAttr(data.side)}>
+    <section className="t-form" {...sideAttr(data.side, data.colors)}>
       <div className="t-wrap t-form-grid">
         <div className="t-form-intro">
           <h2 className="t-section-title" {...field("heading")}>

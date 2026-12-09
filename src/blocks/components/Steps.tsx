@@ -4,7 +4,7 @@ import { sideAttr } from "../ui.js";
 
 export default function Steps({ data }: Props<"steps">) {
   return (
-    <section className="t-steps" {...sideAttr(data.side)}>
+    <section className="t-steps" {...sideAttr(data.side, data.colors)}>
       <div className="t-wrap">
         <div className="t-section-head">
           <h2 className="t-section-title" {...field("heading")}>

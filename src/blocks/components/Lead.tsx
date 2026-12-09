@@ -5,7 +5,7 @@ import { Credits, Photo, sideAttr } from "../ui.js";
 /** One story given the whole width: a centred headline, subheading and credits over a large photo. */
 export default function Lead({ data }: Props<"lead">) {
   return (
-    <article className="t-lead" {...sideAttr(data.side)}>
+    <article className="t-lead" {...sideAttr(data.side, data.colors)}>
       <div className="t-lead-head">
         {data.kicker && (
           <p className="t-kicker" {...field("kicker")}>

@@ -1,4 +1,19 @@
-import { blockField, isRecord, newId, normalizeValue, siteField, type Field, type RawBlock, type RawContent, type Shape, type SiteDef } from "./schema.js";
+import {
+  blockField,
+  findPage,
+  hasPageFields,
+  isFigmaOnly,
+  isRecord,
+  newId,
+  normalizeValue,
+  pageField,
+  siteField,
+  type Field,
+  type RawBlock,
+  type RawContent,
+  type Shape,
+  type SiteDef,
+} from "./schema.js";
 
 /**
  * Moving a page between sites: Export page writes its blocks, the source's site settings and the photos they use
@@ -13,7 +28,8 @@ export interface PageTransfer {
   version: 1;
   /** The site it came from. */
   from: string;
-  page: { key: string; label: string; blocks: RawBlock[] };
+  /** The page, with its own settings (such as its colour set) when the source has page fields. */
+  page: { key: string; label: string; settings?: Record<string, unknown>; blocks: RawBlock[] };
   /** The source's site settings: its theme, sides, name… */
   site: Record<string, unknown>;
   /** Photos by the path the content uses, as data URLs. */
@@ -29,6 +45,8 @@ export interface ImportPlan {
   blocks: RawBlock[];
   /** The source's settings this site also has, normalized. */
   site: Record<string, unknown>;
+  /** The page's own settings, normalized to this site's page fields; null when either site has none. */
+  settings: Record<string, unknown> | null;
 }
 
 /** Paths of the photos (image fields) in a value, e.g. "/images/a.webp". Data URLs and other sites' files are skipped. */
@@ -58,7 +76,12 @@ export function buildTransfer(def: SiteDef, content: RawContent, page: string, a
     format: TRANSFER_FORMAT,
     version: 1,
     from: def.name,
-    page: { key: page, label: def.pages[page]?.label ?? page, blocks: content.pages[page]?.blocks ?? [] },
+    page: {
+      key: page,
+      label: findPage(def, content, page)?.label ?? page,
+      ...(content.pages[page]?.settings ? { settings: content.pages[page].settings } : {}),
+      blocks: content.pages[page]?.blocks ?? [],
+    },
     site: content.site,
     assets,
   };
@@ -75,7 +98,7 @@ export function readTransfer(raw: unknown): PageTransfer {
     format: TRANSFER_FORMAT,
     version: 1,
     from: typeof raw.from === "string" ? raw.from : "another site",
-    page: { key: String(page.key ?? ""), label: String(page.label ?? "Page"), blocks },
+    page: { key: String(page.key ?? ""), label: String(page.label ?? "Page"), ...(isRecord(page.settings) ? { settings: page.settings } : {}), blocks },
     site: isRecord(raw.site) ? raw.site : {},
     assets: isRecord(raw.assets) ? (Object.fromEntries(Object.entries(raw.assets).filter(([, value]) => typeof value === "string")) as Record<string, string>) : {},
   };
@@ -86,21 +109,38 @@ export function planImport(def: SiteDef, transfer: PageTransfer): ImportPlan {
   const unknownTypes = [...new Set(transfer.page.blocks.map((entry) => entry.type).filter((type) => !def.blocks[type]))];
   const blocks = transfer.page.blocks
     .filter((entry) => def.blocks[entry.type])
-    .map((entry) => ({ id: newId(), type: entry.type, data: normalizeValue(blockField(def, entry.type)!, entry.data) as RawBlock["data"] }));
+    .map((entry) => ({
+      id: newId(),
+      type: entry.type,
+      data: normalizeValue(blockField(def, entry.type)!, entry.data) as RawBlock["data"],
+      ...(isFigmaOnly(entry) ? { figmaOnly: true as const } : {}),
+    }));
   const site = Object.fromEntries(
     Object.entries(def.site)
       .filter(([key]) => key in transfer.site)
       .map(([key, field]) => [key, normalizeValue(field, transfer.site[key])]),
   );
-  return { from: transfer.from, label: transfer.page.label, unknownTypes, blocks, site };
+  const settings = hasPageFields(def) && transfer.page.settings ? (normalizeValue(pageField(def), transfer.page.settings) as Record<string, unknown>) : null;
+  return { from: transfer.from, label: transfer.page.label, unknownTypes, blocks, site, settings };
 }
 
-/** The draft with an import applied: the blocks replace the page's or follow them, and the settings optionally replace this site's. */
+/**
+ * The draft with an import applied: the blocks replace the page's or follow them, and the settings optionally
+ * replace this site's. Replacing the page brings its own settings (its colour set) too; adding to it keeps the page's.
+ */
 export function applyImport(content: RawContent, page: string, plan: ImportPlan, options: { mode: "replace" | "append"; site: boolean }): RawContent {
   const current = content.pages[page]?.blocks ?? [];
+  const replace = options.mode === "replace";
   return {
     ...content,
     site: options.site ? { ...content.site, ...plan.site } : content.site,
-    pages: { ...content.pages, [page]: { ...content.pages[page], blocks: options.mode === "replace" ? plan.blocks : [...current, ...plan.blocks] } },
+    pages: {
+      ...content.pages,
+      [page]: {
+        ...content.pages[page],
+        ...(replace && plan.settings ? { settings: plan.settings } : {}),
+        blocks: replace ? plan.blocks : [...current, ...plan.blocks],
+      },
+    },
   };
 }

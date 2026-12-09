@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { SiteDef } from "../../schema.js";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { normalizePath, type PageEntry, type SiteDef } from "../../schema.js";
 import type { ImportPlan } from "../../transfer.js";
-import { CloseIcon } from "../icons.js";
+import { CameraIcon, CloseIcon, CopyIcon, DownIcon, PlusIcon, TrashIcon, UpIcon } from "../icons.js";
 
 /** A native modal dialog: it traps focus, closes on Escape and restores focus on close. */
-export function Modal({ title, onClose, children, actions }: { title: string; onClose(): void; children: ReactNode; actions?: ReactNode }) {
+export function Modal({ title, onClose, children, actions, wide }: { title: string; onClose(): void; children: ReactNode; actions?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Unique, since one popup can open over another (a confirm over the Pages window).
+  const titleId = useId();
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -28,9 +30,9 @@ export function Modal({ title, onClose, children, actions }: { title: string; on
   }, []);
 
   return (
-    <dialog ref={ref} className="se-dialog" aria-labelledby="se-dialog-title">
+    <dialog ref={ref} className={`se-dialog${wide ? " se-dialog-wide" : ""}`} aria-labelledby={titleId}>
       <div className="se-dialog-head">
-        <h2 id="se-dialog-title" className="se-panel-title">
+        <h2 id={titleId} className="se-panel-title">
           {title}
         </h2>
         <button type="button" className="se-icon-button" aria-label="Close" onClick={onClose}>
@@ -219,6 +221,310 @@ export function ImportDialog({ site, plan, pageLabel, onImport, onClose }: { sit
           <input type="checkbox" checked={withSite} onChange={(event) => setWithSite(event.target.checked)} /> Also replace this site&rsquo;s settings with {plan.from}&rsquo;s: {settings.join(", ")}
         </label>
       )}
+    </Modal>
+  );
+}
+
+
+export interface PagesActions {
+  onOpen(key: string): void;
+  /** Copies the pages for Figma, side by side; absent where capturing can't run. */
+  onCopy?(keys: string[]): void;
+  /** These return what's wrong, or null once done. Absent when the site's pages are set in its code. */
+  onAdd?(page: { label: string; path: string; from: string | null }): string | null;
+  onUpdate?(key: string, changes: { label: string; path: string }): string | null;
+  onMove?(key: string, delta: number): void;
+  onDelete?(keys: string[]): void;
+}
+
+/** "/landing/split-hero" from "Landing: Split hero", for a new page's address until it's typed. */
+const pathFromLabel = (label: string) => normalizePath(label.replace(/:/g, "/")) ?? "";
+
+/**
+ * Every page of the site: open one, tick several to copy for Figma or delete, add a page (blank or from another
+ * page's sections), rename one or give it another address, and reorder them. Edits go into the draft, so Undo
+ * brings a deleted page back until the next Save.
+ */
+export function PagesDialog({
+  pages,
+  current,
+  initial,
+  device,
+  width,
+  actions,
+  onClose,
+}: {
+  pages: readonly PageEntry[];
+  current: string;
+  /** The pages ticked to start with, e.g. the ones last copied. */
+  initial: readonly string[];
+  device: string;
+  width: number;
+  actions: PagesActions;
+  onClose(): void;
+}) {
+  const keys = pages.map((page) => page.key);
+  const [chosen, setChosen] = useState(() => new Set(initial));
+  const [editing, setEditing] = useState<{ key: string; label: string; path: string; problem: string | null } | null>(null);
+  const [adding, setAdding] = useState<{ label: string; path: string; typedPath: boolean; from: string; problem: string | null } | null>(null);
+  const [deleting, setDeleting] = useState<string[] | null>(null);
+  const [copiedNames, setCopiedNames] = useState<number | null>(null);
+  const editable = !!(actions.onAdd && actions.onUpdate && actions.onMove && actions.onDelete);
+  const ticked = keys.filter((key) => chosen.has(key));
+  const labelOf = (key: string) => pages.find((page) => page.key === key)?.label ?? key;
+  // The page last ticked or unticked: shift-click sets every page from it to the one clicked the same way. Before
+  // any click it's the page already ticked: the open one if it is, else the first ticked, else the open one.
+  const anchor = useRef<string | null>(initial.includes(current) ? current : (initial[0] ?? current));
+  const toggle = (key: string, on: boolean, range: boolean) => {
+    const from = anchor.current ? keys.indexOf(anchor.current) : -1;
+    const to = keys.indexOf(key);
+    const span = range && from >= 0 && to >= 0 ? keys.slice(Math.min(from, to), Math.max(from, to) + 1) : [key];
+    anchor.current = key;
+    setChosen((now) => {
+      const next = new Set(now);
+      for (const entry of span) {
+        if (on) next.add(entry);
+        else next.delete(entry);
+      }
+      return next;
+    });
+  };
+
+  const add = () => {
+    if (!adding || !actions.onAdd) return;
+    const problem = actions.onAdd({ label: adding.label, path: adding.path, from: adding.from || null });
+    if (problem) setAdding({ ...adding, problem });
+    else setAdding(null);
+  };
+  const save = () => {
+    if (!editing || !actions.onUpdate) return;
+    const problem = actions.onUpdate(editing.key, { label: editing.label, path: editing.path });
+    if (problem) setEditing({ ...editing, problem });
+    else setEditing(null);
+  };
+  const confirmDelete = () => {
+    if (!deleting || !actions.onDelete) return;
+    actions.onDelete(deleting);
+    setChosen((now) => new Set([...now].filter((key) => !deleting.includes(key))));
+    setDeleting(null);
+  };
+  /** Copies the ticked pages' names and addresses, one a line, to paste into a prompt or a note. */
+  const copyNames = async () => {
+    const text = pages
+      .filter((page) => chosen.has(page.key))
+      .map((page) => `${page.label} (${page.path})`)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedNames(ticked.length);
+      setTimeout(() => setCopiedNames(null), 2000);
+    } catch {
+      setCopiedNames(-1);
+    }
+  };
+  // Deleting every page isn't possible: a site needs one.
+  const canDelete = (count: number) => count > 0 && count < pages.length;
+
+  return (
+    <Modal
+      title="Pages"
+      wide
+      onClose={onClose}
+      actions={
+        <button type="button" className="se-button" onClick={onClose}>
+          Done
+        </button>
+      }
+    >
+      <div className="se-pages-toolbar">
+        <label className="se-check">
+          <input
+            type="checkbox"
+            checked={ticked.length === keys.length}
+            ref={(input) => {
+              if (input) input.indeterminate = ticked.length > 0 && ticked.length < keys.length;
+            }}
+            onChange={(event) => setChosen(event.target.checked ? new Set(keys) : new Set())}
+          />{" "}
+          {ticked.length ? `${ticked.length} selected` : "Select all"}
+        </label>
+        <span className="se-pages-toolbar-actions">
+          <button type="button" className="se-button" disabled={ticked.length === 0} onClick={() => void copyNames()} title="Names and addresses, one a line, e.g. to mention in a prompt">
+            <CopyIcon />
+            {copiedNames === null ? "Copy names" : copiedNames < 0 ? "Couldn't copy" : `Copied ${copiedNames}`}
+          </button>
+          <span className="se-visually-hidden" role="status">
+            {copiedNames !== null && copiedNames >= 0 ? `Copied ${copiedNames} ${copiedNames === 1 ? "name" : "names"}` : ""}
+          </span>
+          {actions.onCopy && (
+            <button type="button" className="se-button" disabled={ticked.length === 0} onClick={() => actions.onCopy!(ticked)} title={`Side by side, a frame each, ${device} (${width}px wide)`}>
+              <CameraIcon />
+              Copy for Figma
+            </button>
+          )}
+          {editable && (
+            <button type="button" className="se-button se-danger" disabled={!canDelete(ticked.length)} onClick={() => setDeleting(ticked)}>
+              <TrashIcon />
+              Delete
+            </button>
+          )}
+          {editable && (
+            <button type="button" className="se-button se-button-primary" disabled={!!adding} onClick={() => setAdding({ label: "", path: "", typedPath: false, from: "", problem: null })}>
+              <PlusIcon />
+              Add page
+            </button>
+          )}
+        </span>
+      </div>
+
+      {deleting && (
+        // A popup of its own, over this one, so it's seen however far the list is scrolled.
+        <Modal
+          title={deleting.length === 1 ? `Delete \u201c${labelOf(deleting[0]!)}\u201d?` : `Delete ${deleting.length} pages?`}
+          onClose={() => setDeleting(null)}
+          actions={
+            <>
+              <button type="button" className="se-button" autoFocus onClick={() => setDeleting(null)}>
+                Cancel
+              </button>
+              <button type="button" className="se-button se-button-primary se-danger-fill" onClick={confirmDelete}>
+                Delete
+              </button>
+            </>
+          }
+        >
+          {deleting.length > 1 && (
+            <ul className="se-pages-doomed">
+              {deleting.map((key) => (
+                <li key={key}>{labelOf(key)}</li>
+              ))}
+            </ul>
+          )}
+          <p>Undo brings {deleting.length === 1 ? "it" : "them"} back until you save.</p>
+        </Modal>
+      )}
+
+      {adding && (
+        <form
+          className="se-pages-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            add();
+          }}
+        >
+          <label className="se-field">
+            <span className="se-label">Name</span>
+            <input
+              className="se-input"
+              autoFocus
+              value={adding.label}
+              onChange={(event) => setAdding({ ...adding, label: event.target.value, path: adding.typedPath ? adding.path : pathFromLabel(event.target.value), problem: null })}
+            />
+          </label>
+          <label className="se-field">
+            <span className="se-label">Address</span>
+            <input className="se-input" value={adding.path} placeholder="/about" onChange={(event) => setAdding({ ...adding, path: event.target.value, typedPath: true, problem: null })} />
+          </label>
+          <label className="se-field">
+            <span className="se-label">Start from</span>
+            <select className="se-input" value={adding.from} onChange={(event) => setAdding({ ...adding, from: event.target.value })}>
+              <option value="">A blank page</option>
+              {pages.map((page) => (
+                <option key={page.key} value={page.key}>
+                  A copy of {page.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {adding.problem && (
+            <p className="se-help se-problem" role="alert">
+              {adding.problem}
+            </p>
+          )}
+          <span className="se-pages-toolbar-actions">
+            <button type="button" className="se-button" onClick={() => setAdding(null)}>
+              Cancel
+            </button>
+            <button type="submit" className="se-button se-button-primary">
+              Add page
+            </button>
+          </span>
+        </form>
+      )}
+
+      {!editable && <p className="se-help">This site&rsquo;s pages are set in its code, so here they can be opened and copied, not changed.</p>}
+
+      <ul className="se-pages-list">
+        {pages.map((page, index) => (
+          <li key={page.key} className="se-pages-row" aria-current={page.key === current ? "page" : undefined}>
+            {editing?.key === page.key ? (
+              <form
+                className="se-pages-form se-pages-form-inline"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  save();
+                }}
+              >
+                <label className="se-field">
+                  <span className="se-label">Name</span>
+                  <input className="se-input" autoFocus value={editing.label} onChange={(event) => setEditing({ ...editing, label: event.target.value, problem: null })} />
+                </label>
+                <label className="se-field">
+                  <span className="se-label">Address</span>
+                  <input className="se-input" value={editing.path} onChange={(event) => setEditing({ ...editing, path: event.target.value, problem: null })} />
+                </label>
+                {editing.problem && (
+                  <p className="se-help se-problem" role="alert">
+                    {editing.problem}
+                  </p>
+                )}
+                <span className="se-pages-toolbar-actions">
+                  <button type="button" className="se-button" onClick={() => setEditing(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="se-button se-button-primary">
+                    Save
+                  </button>
+                </span>
+              </form>
+            ) : (
+              <>
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${page.label}`}
+                  title="Shift-click to tick or untick every page from the last one you clicked"
+                  checked={chosen.has(page.key)}
+                  // Shift-clicking would also select the text between the rows.
+                  onMouseDown={(event) => {
+                    if (event.shiftKey) event.preventDefault();
+                  }}
+                  onChange={(event) => toggle(page.key, event.target.checked, (event.nativeEvent as MouseEvent).shiftKey === true)}
+                />
+                <button type="button" className="se-pages-open" onClick={() => actions.onOpen(page.key)} title={`Open ${page.label}`}>
+                  <span className="se-pages-label">{page.label}</span>
+                  <span className="se-pages-path">{page.path}</span>
+                </button>
+                {editable && (
+                  <span className="se-list-actions">
+                    <button type="button" className="se-button se-button-quiet" onClick={() => setEditing({ key: page.key, label: page.label, path: page.path, problem: null })}>
+                      Rename
+                    </button>
+                    <button type="button" className="se-icon-button" aria-label={`Move ${page.label} up`} title="Move up" disabled={index === 0} onClick={() => actions.onMove!(page.key, -1)}>
+                      <UpIcon />
+                    </button>
+                    <button type="button" className="se-icon-button" aria-label={`Move ${page.label} down`} title="Move down" disabled={index === pages.length - 1} onClick={() => actions.onMove!(page.key, 1)}>
+                      <DownIcon />
+                    </button>
+                    <button type="button" className="se-icon-button se-danger" aria-label={`Delete ${page.label}`} title="Delete" disabled={!canDelete(1)} onClick={() => setDeleting([page.key])}>
+                      <TrashIcon />
+                    </button>
+                  </span>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
     </Modal>
   );
 }

@@ -13,9 +13,9 @@ import {
 } from "react";
 import { blockSummary, pageBlocks } from "../../content.js";
 import { BLOCK_ATTR } from "../../markers.js";
-import { isEditorOrigin, isShellState, type CanvasMessageBody, type ShellState } from "../../protocol.js";
+import { isEditorOrigin, isShellState, type CanvasMessageBody, type CapturePart, type ShellState } from "../../protocol.js";
 import type { BlockComponents, LayoutProps } from "../../render.js";
-import type { SiteDef } from "../../schema.js";
+import { isFigmaOnly, normalizeValue, pageField, type RawBlock, type SiteDef } from "../../schema.js";
 import { Overlay } from "./Overlay.js";
 import { pageToSvg } from "./svg.js";
 
@@ -38,6 +38,7 @@ export function EditorCanvas<D extends SiteDef>({ site, components, layout, edit
   const [state, setState] = useState<ShellState | null>(null);
   const [standalone, setStandalone] = useState(false);
   const [capturing, setCapturing] = useState(false);
+  const [part, setPart] = useState<CapturePart>("page");
   const rendered = useRef<(() => void) | null>(null);
   /** The editor driving this canvas, known from its first message. Nothing else is posted until then. */
   const editor = useRef<string | null>(null);
@@ -54,9 +55,10 @@ export function EditorCanvas<D extends SiteDef>({ site, components, layout, edit
     if (new URLSearchParams(window.location.search).has("capture")) {
       setCapturing(true);
       window.__siteEditorCapture = {
-        render: (content, page) =>
+        render: (content, page, which = "page") =>
           new Promise((resolve) => {
             rendered.current = resolve;
+            setPart(which);
             setState({ se: "shell", type: "state", content, page, selection: null, mode: "preview", reveal: false });
           }),
         svg: pageToSvg,
@@ -100,30 +102,45 @@ export function EditorCanvas<D extends SiteDef>({ site, components, layout, edit
   if (!state) return null;
 
   // The draft is checked against the site's fields by the editor, so it's passed on untyped here.
-  type Untyped = { id?: string; data?: unknown; site: unknown; children?: ReactNode };
+  type Untyped = { id?: string; data?: unknown; site: unknown; page?: unknown; children?: ReactNode };
   const Layout = layout as unknown as ComponentType<Untyped>;
   const blocks = components as unknown as Record<string, ComponentType<Untyped> | undefined>;
   const editing = state.mode === "edit";
+  const all = pageBlocks(state.content, state.page);
+  const onPage = all.filter((entry) => !isFigmaOnly(entry));
+  const figmaOnly = all.filter(isFigmaOnly);
+
+  const render = (entry: RawBlock) => {
+    const Block = blocks[entry.type];
+    const { label } = blockSummary(site, entry);
+    const block = Block ? (
+      <BlockBoundary key={entry.id} label={label} resetKey={entry.data}>
+        <Block id={entry.id} data={entry.data} site={state.content.site} />
+      </BlockBoundary>
+    ) : null;
+    // Captures get the live site's exact markup, without the editor's wrappers.
+    if (capturing) return block;
+    return (
+      <BlockFrame key={entry.id} id={entry.id} label={label} showEmpty={editing}>
+        {block}
+      </BlockFrame>
+    );
+  };
 
   return (
     <>
-      <Layout site={state.content.site}>
-        {pageBlocks(state.content, state.page).map((entry) => {
-          const Block = blocks[entry.type];
-          const { label } = blockSummary(site, entry);
-          const block = Block ? (
-            <BlockBoundary key={entry.id} label={label} resetKey={entry.data}>
-              <Block id={entry.id} data={entry.data} site={state.content.site} />
-            </BlockBoundary>
-          ) : null;
-          // Captures get the live site's exact markup, without the editor's wrappers.
-          if (capturing) return block;
-          return (
-            <BlockFrame key={entry.id} id={entry.id} label={label} showEmpty={editing}>
-              {block}
-            </BlockFrame>
-          );
-        })}
+      <Layout site={state.content.site} page={normalizeValue(pageField(site), state.content.pages[state.page]?.settings)}>
+        {capturing ? (part === "figma" ? figmaOnly : onPage).map(render) : onPage.map(render)}
+        {/* Blocks only in Figma copies: below the page while editing, left out of the preview like the site. */}
+        {!capturing && editing && figmaOnly.length > 0 && (
+          <>
+            <div data-se-placeholder="" className="se-figma-only">
+              <strong>Only in Figma copies</strong>
+              <span>Not on the site. Copy for Figma puts these below the page, with a gap.</span>
+            </div>
+            {figmaOnly.map(render)}
+          </>
+        )}
       </Layout>
       {editing && <Overlay site={site} state={state} post={post} />}
     </>

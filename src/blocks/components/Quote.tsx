@@ -4,7 +4,7 @@ import { sideAttr } from "../ui.js";
 
 export default function Quote({ data }: Props<"quote">) {
   return (
-    <figure className="t-quote" {...sideAttr(data.side)}>
+    <figure className="t-quote" {...sideAttr(data.side, data.colors)}>
       <blockquote>
         <p {...field("text")}>{data.text}</p>
       </blockquote>

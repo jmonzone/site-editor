@@ -54,7 +54,7 @@ function Menu({ site, mode, current }: { site: Site; mode: string; current: Side
 export default function Header({ data, site }: Props<"header">) {
   const current: Side = data.side === "b" ? "b" : "a";
   return (
-    <header className="t-header" data-menu={data.menu} data-layout={data.layout} data-overlay={data.overlay || undefined} {...sideAttr(data.side)}>
+    <header className="t-header" data-menu={data.menu} data-layout={data.layout} data-overlay={data.overlay || undefined} {...sideAttr(data.side, data.colors)}>
       <Link className="t-header-brand" href="/">
         <Brand name={site.name} emblem={site.emblem} />
       </Link>

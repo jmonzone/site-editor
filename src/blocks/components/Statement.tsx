@@ -4,7 +4,7 @@ import { Arrow, sideAttr } from "../ui.js";
 
 export default function Statement({ data }: Props<"statement">) {
   return (
-    <section className="t-statement" {...sideAttr(data.side)}>
+    <section className="t-statement" {...sideAttr(data.side, data.colors)}>
       <div className="t-wrap">
         {data.eyebrow && (
           <p className="t-kicker" {...field("eyebrow")}>

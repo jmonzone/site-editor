@@ -18,6 +18,8 @@ export interface FieldHandlers {
   previewUrl(src: string): string;
   /** Reads a site field in the draft, by its path from the site fields, e.g. the palette a swatch picks from. */
   siteValue(path: Seg[]): unknown;
+  /** The palette a swatch at `path` picks from: in the site settings it's found from where the swatch is. */
+  palette(path: Seg[], palette: string): unknown;
 }
 
 const FONT_GROUPS: { category: FontCategory; label: string }[] = [
@@ -241,6 +243,7 @@ export function FieldControl({ field, value, path, handlers, bare, onRemove }: C
           {/* Loads the font into the editor, so the sample shows it. */}
           {href && <link rel="stylesheet" href={href} precedence="default" />}
           <select id={id} className="se-input" value={family} aria-describedby={described} onChange={(event) => set(event.target.value)} {...dataPath}>
+            {field.none !== undefined && <option value="">{field.none}</option>}
             {FONT_GROUPS.map((group) => (
               <optgroup key={group.category} label={group.label}>
                 {FONTS.filter((font) => font.category === group.category).map((font) => (
@@ -251,14 +254,16 @@ export function FieldControl({ field, value, path, handlers, bare, onRemove }: C
               </optgroup>
             ))}
           </select>
-          <p className="se-font-sample" style={{ fontFamily: fontStack(family) }} aria-hidden="true">
-            The quick brown fox, 0123
-          </p>
+          {family && (
+            <p className="se-font-sample" style={{ fontFamily: fontStack(family) }} aria-hidden="true">
+              The quick brown fox, 0123
+            </p>
+          )}
         </div>,
       );
     }
     case "swatch": {
-      const raw = handlers.siteValue(field.palette.split("."));
+      const raw = handlers.palette(path, field.palette);
       const palette = (Array.isArray(raw) ? raw : []).filter((entry): entry is Swatch => isRecord(entry) && typeof entry.name === "string");
       const name = String(value ?? "");
       const color = resolveColor(palette, name);
@@ -275,6 +280,22 @@ export function FieldControl({ field, value, path, handlers, bare, onRemove }: C
             ))}
           </select>
         </div>,
+      );
+    }
+    case "pick": {
+      const raw = handlers.siteValue(field.from.split("."));
+      const names = (Array.isArray(raw) ? raw : []).flatMap((entry) => (isRecord(entry) && typeof entry.name === "string" ? [entry.name] : []));
+      const name = String(value ?? "");
+      return labelled(
+        <select id={id} className="se-input" value={name} aria-describedby={described} onChange={(event) => set(event.target.value)} {...dataPath}>
+          <option value="">{field.none ?? "None"}</option>
+          {name && !names.includes(name) && <option value={name}>{`${name} (not found)`}</option>}
+          {names.map((entry, index) => (
+            <option key={index} value={entry}>
+              {entry}
+            </option>
+          ))}
+        </select>,
       );
     }
     case "image":

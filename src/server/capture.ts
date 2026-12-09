@@ -1,5 +1,5 @@
 import type { Browser } from "playwright-core";
-import type {} from "../protocol.js";
+import type { CapturePart } from "../protocol.js";
 import type { RawContent } from "../schema.js";
 
 /**
@@ -102,13 +102,73 @@ async function settle() {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
 
+const escapeAttribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 /**
  * Names the SVG after a page. Figma calls a pasted SVG's frame by its root element's id, or "Frame" without one,
  * just as dom-to-svg's ids name the layers inside.
  */
 export function nameSvg(svg: string, name: string): string {
-  const id = name.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const id = escapeAttribute(name);
   return svg.replace(/<svg\b[^>]*>/, (tag) => `<svg id="${id}"${tag.slice(4).replace(/\sid="[^"]*"/, "")}`);
+}
+
+/**
+ * Gives the ids that something in the SVG points at (clip paths, masks, gradients) a prefix, with the references,
+ * so pages put in one SVG don't borrow each other's. Other ids name Figma's layers and stay as they are.
+ */
+export function prefixIds(svg: string, prefix: string): string {
+  const referenced = new Set<string>();
+  for (const match of svg.matchAll(/url\(\s*(?:['"]|&quot;)?#([^)'"&\s]+)/g)) referenced.add(match[1]!);
+  for (const match of svg.matchAll(/href="#([^"]+)"/g)) referenced.add(match[1]!);
+  if (!referenced.size) return svg;
+  return svg
+    .replace(/(\sid=")([^"]+)"/g, (all, start: string, id: string) => (referenced.has(id) ? `${start}${prefix}${id}"` : all))
+    .replace(/(url\(\s*(?:['"]|&quot;)?#)([^)'"&\s]+)/g, (all, start: string, id: string) => (referenced.has(id) ? `${start}${prefix}${id}` : all))
+    .replace(/(href="#)([^"]+)"/g, (all, start: string, id: string) => (referenced.has(id) ? `${start}${prefix}${id}"` : all));
+}
+
+/** An SVG's size, from its root's width and height, else its viewBox. */
+function svgSize(svg: string): { width: number; height: number } {
+  const tag = /<svg\b[^>]*>/.exec(svg)?.[0] ?? "";
+  const number = (name: string) => Number(new RegExp(`\\s${name}="([\\d.]+)`).exec(tag)?.[1] ?? NaN);
+  const box = /\sviewBox="[\d.\s-]*?([\d.]+)\s+([\d.]+)"/.exec(tag);
+  const width = number("width");
+  const height = number("height");
+  return { width: Number.isFinite(width) ? width : Number(box?.[1] ?? 0), height: Number.isFinite(height) ? height : Number(box?.[2] ?? 0) };
+}
+
+/**
+ * Several captured SVGs as one, with a gap between: side by side (several pages), or one under the other
+ * (`direction: "column"`, a page with its Figma-only blocks below). Figma makes a frame of the root, named `name`,
+ * with a frame for each part inside, named after it.
+ */
+export function combineSvgs(
+  parts: readonly { svg: string; name: string }[],
+  options: { name: string; gap?: number; direction?: "row" | "column" },
+): string {
+  const gap = options.gap ?? 200;
+  const column = options.direction === "column";
+  let along = 0;
+  let across = 0;
+  const frames = parts.map((part, index) => {
+    const svg = part.svg.replace(/^\s*<\?xml[^>]*\?>\s*/, "");
+    const size = svgSize(svg);
+    const [x, y] = column ? [0, along] : [along, 0];
+    const placed = nameSvg(prefixIds(svg, `p${index + 1}-`), part.name).replace(
+      /<svg\b([^>]*?)(\/?)>/,
+      (_, attributes: string, close: string) => `<svg${attributes.replace(/\s[xy]="[^"]*"/g, "")} x="${x}" y="${y}"${close}>`,
+    );
+    along += (column ? size.height : size.width) + gap;
+    across = Math.max(across, column ? size.width : size.height);
+    return placed;
+  });
+  const length = Math.max(0, along - gap);
+  const [width, height] = column ? [across, length] : [length, across];
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" id="${escapeAttribute(options.name)}" ` +
+    `width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${frames.join("")}</svg>`
+  );
 }
 
 /** What Figma calls the pasted frame: the page, then the device it was captured for, e.g. "Home · Phone". */
@@ -125,6 +185,8 @@ export interface CaptureOptions {
   width: number;
   /** What to call the frame Figma makes from the SVG, e.g. the page's label. */
   name?: string;
+  /** The page as the site shows it (the default), or only its blocks that are only in Figma copies. */
+  part?: CapturePart;
 }
 
 /** The page as SVG for Figma. */
@@ -137,7 +199,7 @@ export async function capturePage(options: CaptureOptions): Promise<string> {
     url.searchParams.set("capture", "");
     await tab.goto(url.href, { waitUntil: "load" });
     await tab.waitForFunction(() => !!window.__siteEditorCapture, null, { timeout: 30_000 });
-    await tab.evaluate(([content, page]) => window.__siteEditorCapture!.render(content, page), [options.content, options.page] as const);
+    await tab.evaluate(([content, page, part]) => window.__siteEditorCapture!.render(content, page, part), [options.content, options.page, options.part ?? "page"] as const);
     // Scrolled through at screen height rather than in a viewport as tall as the page, which would stretch every
     // vh-sized section to the page's height. The SVG reaches past the viewport.
     await tab.evaluate(scrollThrough);

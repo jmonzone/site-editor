@@ -6,7 +6,7 @@ import { Arrow, Photo, sideAttr } from "../ui.js";
 /** Full-bleed features stacked down the page, each with its title set as large as fits across the photo. */
 export default function Stack({ data }: Props<"stack">) {
   return (
-    <section className="t-stack" aria-label="Features" {...sideAttr(data.side)}>
+    <section className="t-stack" aria-label="Features" {...sideAttr(data.side, data.colors)}>
       {data.items.map((feature, i) => (
         <article key={i} className="t-stack-item" {...item("items", i)}>
           <Photo image={feature.image} path="image" className="t-stack-photo" />

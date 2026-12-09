@@ -5,7 +5,8 @@ import { block, defineSite, f, type BlockProps, type SiteData } from "../schema.
  * plus the site settings they read: the two sides, the theme (palette, colours, fonts) and the style. A site
  * spreads them into its own schema with its brand's defaults:
  *
- *   defineSite({ name, site: { ...templateSite({ palette, colors, fonts }) }, blocks: { ...templateBlocks }, pages })
+ *   defineSite({ name, site: { ...templateSite({ palette, colors, fonts }) }, blocks: { ...templateBlocks }, pages,
+ *     pageFields: { ...templatePageFields } })
  *
  * This file is plain data, so Node can load a site's schema without React. The components are in
  * "@jmonzone/site-editor/blocks/components", the styles in "@jmonzone/site-editor/blocks.css".
@@ -19,6 +20,27 @@ const side = f.select(
   ],
   { label: "Side", default: "inherit", help: "Which side's colours and type this section uses, when the look gives each side its own." },
 );
+
+/** A section's colour set; the page's (its header's) unless it picks one. */
+const colors = f.pick({
+  from: "colorSets",
+  label: "Colours",
+  none: "The page's colours",
+  help: "Which colour set this section uses. The sets are in Site settings.",
+});
+
+/**
+ * The fields every page has, for `defineSite({ pageFields: { ...templatePageFields } })`: the page's colour set,
+ * which its sections use unless they pick their own.
+ */
+export const templatePageFields = {
+  colors: f.pick({
+    from: "colorSets",
+    label: "Colours",
+    none: "The first colour set",
+    help: "The colour set for the whole page; any section can pick its own. The sets are in Site settings.",
+  }),
+};
 
 const link = f.object({
   label: f.text({ label: "Label", default: "Link" }),
@@ -63,15 +85,27 @@ export type ColorRole =
   | "secondAccentText"
   | "dark"
   | "onDark";
-export type FontRole = "headings" | "text" | "labels";
+export type FontRole = "headings" | "text" | "labels" | "secondHeadings";
 export type Style = "moods" | "duo" | "classic" | "cinema" | "zine" | "journal";
 
-export interface TemplateDefaults {
-  /** The brand's colours, by name. */
-  palette?: readonly { name: string; color: string }[];
-  /** Which palette colour each role starts as. */
+export interface ColorSetDefaults {
+  name: string;
+  /** This set's colours, by name. */
+  palette: readonly { name: string; color: string }[];
+  /** Which of its palette's colours each role uses; roles left out start as the first set's. */
   colors?: Partial<Record<ColorRole, string>>;
-  /** Fonts from FONTS. */
+}
+
+export interface TemplateDefaults {
+  /** The brand's colours, by name: the first colour set's palette. */
+  palette?: readonly { name: string; color: string }[];
+  /** Which palette colour each role starts as, in the first colour set. */
+  colors?: Partial<Record<ColorRole, string>>;
+  /** The first colour set's name. Default "Main". */
+  colorsName?: string;
+  /** More colour sets after the first. Pages pick one in their settings, sections can pick their own. */
+  colorSets?: readonly ColorSetDefaults[];
+  /** Fonts from FONTS. `secondHeadings` gives the second side's headings their own; "" (the default) is the same. */
   fonts?: Partial<Record<FontRole, string>>;
   style?: Style;
   name?: string;
@@ -113,11 +147,12 @@ const ROLES: { role: ColorRole; label: string; help?: string }[] = [
 /** The site settings the template blocks read, starting from a brand's defaults. */
 export function templateSite(defaults: TemplateDefaults = {}) {
   const colors = { ...NEUTRAL_COLORS, ...defaults.colors };
+  const palette = defaults.palette ?? NEUTRAL_PALETTE;
   const swatch = (role: ColorRole) => {
     const entry = ROLES.find((candidate) => candidate.role === role)!;
     return f.swatch({ label: entry.label, help: entry.help, default: colors[role] });
   };
-  const fonts = { headings: "Fraunces", text: "Inter", labels: "Inter", ...defaults.fonts };
+  const fonts = { headings: "Fraunces", text: "Inter", labels: "Inter", secondHeadings: "", ...defaults.fonts };
   const name = defaults.name ?? "Studio";
   return {
     name: f.text({ label: "Site name", default: name }),
@@ -128,27 +163,48 @@ export function templateSite(defaults: TemplateDefaults = {}) {
       },
       { label: "Search and sharing" },
     ),
-    palette: f.palette(defaults.palette ?? NEUTRAL_PALETTE),
-    colors: f.object(
+    colorSets: f.list(
+      f.object({
+        name: f.text({ label: "Name", default: "New colours" }),
+        palette: f.palette(palette),
+        colors: f.object(
+          {
+            background: swatch("background"),
+            text: swatch("text"),
+            accent: swatch("accent"),
+            accentText: swatch("accentText"),
+            secondBackground: swatch("secondBackground"),
+            secondText: swatch("secondText"),
+            secondAccent: swatch("secondAccent"),
+            secondAccentText: swatch("secondAccentText"),
+            dark: swatch("dark"),
+            onDark: swatch("onDark"),
+          },
+          { label: "Colours", help: "Each picks a colour from this set's palette. Only some styles give the second side its own colours." },
+        ),
+      }),
       {
-        background: swatch("background"),
-        text: swatch("text"),
-        accent: swatch("accent"),
-        accentText: swatch("accentText"),
-        secondBackground: swatch("secondBackground"),
-        secondText: swatch("secondText"),
-        secondAccent: swatch("secondAccent"),
-        secondAccentText: swatch("secondAccentText"),
-        dark: swatch("dark"),
-        onDark: swatch("onDark"),
+        label: "Colour sets",
+        itemLabel: "Colour set",
+        labelField: "name",
+        help: "Each set has its own palette and picks a colour for each role. Pages use the first set unless their header picks another, and any section can pick its own.",
+        default: [
+          { name: defaults.colorsName ?? "Main", palette, colors },
+          ...(defaults.colorSets ?? []).map((set) => ({ name: set.name, palette: set.palette, colors: { ...colors, ...set.colors } })),
+        ],
       },
-      { label: "Colours", help: "Each picks a colour from the palette. Only some styles give the second side its own colours." },
     ),
     fonts: f.object(
       {
         headings: f.font({ label: "Headings", default: fonts.headings }),
         text: f.font({ label: "Text", default: fonts.text }),
         labels: f.font({ label: "Labels", default: fonts.labels, help: "Menus, kickers, buttons and credits." }),
+        secondHeadings: f.font({
+          label: "Second side's headings",
+          default: fonts.secondHeadings,
+          none: "Same as headings",
+          help: "A font of its own for the second side's headings and titles, e.g. a modern sans beside a classic serif.",
+        }),
       },
       { label: "Fonts" },
     ),
@@ -180,6 +236,7 @@ export const templateBlocks = {
       label: "Header",
       fields: {
         side,
+        colors,
         menu: f.select(
           [
             { value: "sides", label: "A menu for each side" },
@@ -201,6 +258,7 @@ export const templateBlocks = {
       label: "Feature stack",
       fields: {
         side,
+        colors,
         items: f.list(
           f.object({
             image: f.image({ label: "Photo" }),
@@ -214,8 +272,12 @@ export const templateBlocks = {
     }),
     mosaic: block({
       label: "Mosaic",
+      labelField: "heading",
       fields: {
         side,
+        colors,
+        heading: f.optional(f.text({ label: "Heading", default: "Latest" })),
+        more: f.optional(link),
         pattern: f.select(
           [
             { value: "wide-pairs", label: "One wide, then two" },
@@ -244,11 +306,59 @@ export const templateBlocks = {
         ),
       },
     }),
+    sideMosaic: block({
+      label: "Mosaic by side",
+      fields: {
+        colors,
+        pattern: f.select(
+          [
+            { value: "column", label: "A column per side" },
+            { value: "mosaic", label: "A small mosaic per side" },
+          ],
+          { label: "Pattern", default: "column", help: "A small mosaic puts one photo across the half, then two side by side." },
+        ),
+        align: f.select(
+          [
+            { value: "right", label: "Right" },
+            { value: "left", label: "Left" },
+            { value: "center", label: "Centred" },
+          ],
+          { label: "Text", default: "right" },
+        ),
+        first: f.object(
+          { heading: f.optional(f.text({ label: "Heading", default: "Latest" })), more: f.optional(link) },
+          { label: "First side" },
+        ),
+        second: f.object(
+          { heading: f.optional(f.text({ label: "Heading", default: "Latest" })), more: f.optional(link) },
+          { label: "Second side" },
+        ),
+        items: f.list(
+          f.object({
+            side: f.select(
+              [
+                { value: "a", label: "First side" },
+                { value: "b", label: "Second side" },
+                { value: "both", label: "Across both" },
+              ],
+              { label: "Side", default: "a", help: "Across both: a row the width of the page, between the columns." },
+            ),
+            image: f.image({ label: "Photo" }),
+            kicker: f.optional(f.text({ label: "Kicker" })),
+            title: f.text({ label: "Title", default: "Story title" }),
+            text: f.optional(f.textarea({ label: "Standfirst" })),
+            href: f.optional(f.url({ label: "Link" })),
+          }),
+          { label: "Stories", itemLabel: "Story", labelField: "title" },
+        ),
+      },
+    }),
     lead: block({
       label: "Lead story",
       labelField: "title",
       fields: {
         side,
+        colors,
         kicker: f.optional(f.text({ label: "Kicker" })),
         title: f.text({ label: "Title", default: "Story title" }),
         dek: f.optional(f.textarea({ label: "Subheading" })),
@@ -263,6 +373,7 @@ export const templateBlocks = {
       labelField: "title",
       fields: {
         side,
+        colors,
         title: f.text({ label: "Title", default: "Market" }),
         items: f.list(
           f.object({
@@ -310,6 +421,7 @@ export const templateBlocks = {
       labelField: "title",
       fields: {
         side,
+        colors,
         layout: f.select(
           [
             { value: "overlay", label: "Text over the photo" },
@@ -331,6 +443,7 @@ export const templateBlocks = {
       labelField: "heading",
       fields: {
         side,
+        colors,
         heading: f.optional(f.text({ label: "Heading", default: "Latest" })),
         more: f.optional(link),
         style: f.select(
@@ -348,6 +461,8 @@ export const templateBlocks = {
             { value: "rail", label: "Scrolling row" },
             { value: "lead", label: "Grid, first card large" },
             { value: "index", label: "Lead, two cards, then a list" },
+            { value: "list", label: "A list, no photos (an archive)" },
+            { value: "names", label: "Big names, one photo beside them" },
           ],
           { label: "Layout", default: "grid" },
         ),
@@ -379,6 +494,7 @@ export const templateBlocks = {
       label: "Statement",
       fields: {
         side,
+        colors,
         eyebrow: f.optional(f.text({ label: "Eyebrow" })),
         text: f.textarea({ label: "Statement", default: "A sentence about who you are and what you make." }),
         button: f.optional(link),
@@ -389,6 +505,7 @@ export const templateBlocks = {
       labelField: "title",
       fields: {
         side,
+        colors,
         kicker: f.optional(f.text({ label: "Kicker" })),
         title: f.text({ label: "Title", default: "Page title" }),
         dek: f.optional(f.textarea({ label: "Standfirst" })),
@@ -407,6 +524,7 @@ export const templateBlocks = {
       label: "Photo",
       fields: {
         side,
+        colors,
         image: f.image({ label: "Photo" }),
         caption: f.optional(f.text({ label: "Caption" })),
         href: f.optional(f.url({ label: "Link", help: "Opens when the photo is clicked, e.g. the article it ran in." })),
@@ -424,6 +542,7 @@ export const templateBlocks = {
       label: "Text",
       fields: {
         side,
+        colors,
         heading: f.optional(f.text({ label: "Heading" })),
         paragraphs: f.list(f.textarea({ default: "Paragraph" }), { label: "Paragraphs", itemLabel: "Paragraph" }),
         dropCap: f.boolean({ label: "Drop cap" }),
@@ -433,6 +552,7 @@ export const templateBlocks = {
       label: "Quote",
       fields: {
         side,
+        colors,
         text: f.textarea({ label: "Quote", default: "A line worth repeating." }),
         cite: f.optional(f.text({ label: "Who said it" })),
       },
@@ -441,6 +561,7 @@ export const templateBlocks = {
       label: "Facts",
       fields: {
         side,
+        colors,
         heading: f.optional(f.text({ label: "Heading" })),
         style: f.select(
           [
@@ -460,6 +581,7 @@ export const templateBlocks = {
       labelField: "heading",
       fields: {
         side,
+        colors,
         heading: f.text({ label: "Heading", default: "How it works" }),
         intro: f.optional(f.textarea({ label: "Intro" })),
         items: f.list(
@@ -473,6 +595,7 @@ export const templateBlocks = {
       labelField: "heading",
       fields: {
         side,
+        colors,
         heading: f.optional(f.text({ label: "Heading" })),
         items: f.list(
           f.object({ label: f.text({ label: "Label", default: "Page" }), text: f.optional(f.text({ label: "Text" })), href: f.url({ label: "Link" }) }),
@@ -485,6 +608,7 @@ export const templateBlocks = {
       labelField: "heading",
       fields: {
         side,
+        colors,
         heading: f.text({ label: "Heading", default: "Let's make something" }),
         text: f.optional(f.textarea({ label: "Text" })),
         button: link,
@@ -495,6 +619,7 @@ export const templateBlocks = {
       labelField: "heading",
       fields: {
         side,
+        colors,
         heading: f.text({ label: "Heading", default: "Start a project" }),
         intro: f.optional(f.textarea({ label: "Intro" })),
         budgets: f.list(f.text({ default: "Budget range" }), { label: "Budget options", itemLabel: "Option" }),
@@ -506,6 +631,15 @@ export const templateBlocks = {
       labelField: "title",
       fields: {
         side,
+        colors,
+        // No defaults, so videos saved before these existed get empty ones, which don't show.
+        heading: f.optional(f.text({ label: "Heading", help: "Above the player, like a section's heading." })),
+        more: f.optional(
+          f.object(
+            { label: f.text({ label: "Label" }), href: f.url({ label: "Link" }) },
+            { label: "Link beside the heading", help: "Such as the channel. Shows once it has a label and a link." },
+          ),
+        ),
         title: f.text({ label: "Title", default: "Video", help: "Read out by screen readers and shown while it loads." }),
         url: f.url({ label: "YouTube or Vimeo link", help: "Leave empty for a placeholder frame." }),
         caption: f.optional(f.text({ label: "Caption" })),
@@ -519,10 +653,23 @@ export const templateBlocks = {
         ),
       },
     }),
+    note: block({
+      label: "Mockup note",
+      labelField: "text",
+      fields: {
+        kind: f.select(["Motion", "3D", "Interaction"], { label: "Kind", default: "Motion" }),
+        text: f.text({
+          label: "Note",
+          default: "What would move here, and how",
+          help: "A magenta tag under the section above, for placement only (FPO): where motion, 3D or interaction would go. Delete it for the real site.",
+        }),
+      },
+    }),
     gallery: block({
       label: "Gallery",
       fields: {
         side,
+        colors,
         layout: f.select(
           [
             { value: "grid", label: "Grid" },
@@ -547,12 +694,33 @@ export const templateBlocks = {
       label: "Footer",
       fields: {
         side,
+        colors,
+        layout: f.select(
+          [
+            { value: "band", label: "One band" },
+            { value: "halves-bar", label: "A half per side, then a bar" },
+            { value: "halves", label: "A half per side" },
+          ],
+          {
+            label: "Layout",
+            default: "band",
+            help: "One band in the dark colour, or a half per side in that side's colours, like the split hero. The bar holds the name, social links and note; without it they go in the halves.",
+          },
+        ),
         wordmark: f.boolean({ label: "Giant name at the bottom" }),
       },
     }),
 };
 
-const templateSchema = defineSite({ name: "Templates", site: templateSite(), blocks: templateBlocks, pages: {} });
+// Either kind of site uses these blocks: pages in its schema, or editable pages in its content.
+const templateSchema = defineSite({
+  name: "Templates",
+  site: templateSite(),
+  blocks: templateBlocks,
+  pages: {},
+  editablePages: false as boolean,
+  pageFields: templatePageFields,
+});
 
 export type Schema = typeof templateSchema;
 export type Site = SiteData<Schema>;

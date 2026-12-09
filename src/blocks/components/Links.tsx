@@ -5,7 +5,7 @@ import { Arrow, sideAttr } from "../ui.js";
 /** A side's sections as big links: Blog, Shop, Content. */
 export default function Links({ data }: Props<"links">) {
   return (
-    <nav className="t-links" aria-label={data.heading ?? "Sections"} {...sideAttr(data.side)}>
+    <nav className="t-links" aria-label={data.heading ?? "Sections"} {...sideAttr(data.side, data.colors)}>
       <div className="t-wrap">
         {data.heading && (
           <h2 className="t-kicker" {...field("heading")}>

@@ -36,7 +36,7 @@ function Row({ products, start }: { products: Product[]; start: number }) {
 export default function Showcase({ id, data }: Props<"showcase">) {
   const half = Math.ceil(data.items.length / 2);
   return (
-    <section className="t-showcase" aria-labelledby={`${id}-title`} {...sideAttr(data.side)}>
+    <section className="t-showcase" aria-labelledby={`${id}-title`} {...sideAttr(data.side, data.colors)}>
       <Row products={data.items.slice(0, half)} start={0} />
       <h2 id={`${id}-title`} className="t-showcase-title" {...field("title")}>
         {data.title}

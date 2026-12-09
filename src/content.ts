@@ -6,6 +6,9 @@ import {
   isRecord,
   itemLabel,
   newId,
+  normalizePath,
+  pageField,
+  pageKeyFor,
   siteField,
   type Field,
   type ListField,
@@ -18,7 +21,8 @@ import {
 
 /**
  * Something on a page the editor can point at: a block (`{ root: blockId, path: [] }`), a value inside it
- * (`{ root: blockId, path: ["items", 0, "title"] }`), or the shared site fields (`{ root: SITE_ROOT, path }`).
+ * (`{ root: blockId, path: ["items", 0, "title"] }`), the shared site fields (`{ root: SITE_ROOT, path }`), or the
+ * open page's own settings (`{ root: PAGE_ROOT, path }`).
  */
 export interface Target {
   root: string;
@@ -27,6 +31,9 @@ export interface Target {
 
 /** Root of targets in the site-wide fields. Can't clash with a block id, which never contains "@". */
 export const SITE_ROOT = "@site";
+
+/** Root of targets in the open page's settings (`pageFields`). Never selected: they're edited in the page's panel. */
+export const PAGE_ROOT = "@page";
 
 export function parsePath(text: string): Seg[] {
   if (!text || text === ".") return [];
@@ -41,12 +48,13 @@ export const sameTarget = (a: Target | null | undefined, b: Target | null | unde
   !!a && !!b && a.root === b.root && a.path.length === b.path.length && a.path.every((seg, i) => seg === b.path[i]);
 
 export const isSiteTarget = (target: Target) => target.root === SITE_ROOT;
-export const isBlockTarget = (target: Target) => target.root !== SITE_ROOT && target.path.length === 0;
+export const isPageTarget = (target: Target) => target.root === PAGE_ROOT;
+export const isBlockTarget = (target: Target) => target.root !== SITE_ROOT && target.root !== PAGE_ROOT && target.path.length === 0;
 export const isItemTarget = (target: Target) => typeof target.path[target.path.length - 1] === "number";
 
 /** Targets that can be selected on the page: blocks, list items and the site fields as a whole. */
 export const isSelectable = (target: Target) =>
-  isBlockTarget(target) || isItemTarget(target) || (isSiteTarget(target) && target.path.length === 0);
+  !isPageTarget(target) && (isBlockTarget(target) || isItemTarget(target) || (isSiteTarget(target) && target.path.length === 0));
 
 // ---------------------------------------------------------------------------
 // Immutable paths
@@ -74,6 +82,58 @@ const updateIn = <T>(value: T, path: readonly Seg[], update: (current: unknown) 
   setIn(value, path, update(getIn(value, path)));
 
 // ---------------------------------------------------------------------------
+// Pages, for sites with editable pages. Each edit returns new content, so the draft keeps it for Undo.
+// ---------------------------------------------------------------------------
+
+/** What's wrong with a page's name and address, or null. `key` is the page being changed, null for a new one. */
+export function pageProblem(content: RawContent, key: string | null, label: string, path: string): string | null {
+  if (!label.trim()) return "Give the page a name.";
+  const clean = normalizePath(path);
+  if (!clean) return "Give the page an address, like /about. (/edit and /api are Site Editor's.)";
+  const clash = Object.entries(content.pages).find(([other, page]) => other !== key && page.path === clean);
+  if (clash) return `${clash[1].label ?? clash[0]} is already at ${clean}.`;
+  return null;
+}
+
+/** Adds a page at the end, blank or with a copy of another page's sections. Returns the content and the new key. */
+export function addPage(content: RawContent, page: { label: string; path: string; from?: string | null }): { content: RawContent; key: string } {
+  const key = pageKeyFor(page.label, Object.keys(content.pages));
+  const blocks = page.from ? pageBlocks(content, page.from).map((entry) => ({ ...structuredClone(entry), id: newId() })) : [];
+  const path = normalizePath(page.path) ?? `/${key.toLowerCase()}`;
+  // A copy keeps the page's settings too; a blank page has none until one is set, which means the defaults.
+  const settings = page.from ? content.pages[page.from]?.settings : undefined;
+  const entry = { label: page.label.trim(), path, ...(settings ? { settings: structuredClone(settings) } : {}), blocks };
+  return { content: { ...content, pages: { ...content.pages, [key]: entry } }, key };
+}
+
+/** Renames a page and/or moves it to another address. */
+export function updatePage(content: RawContent, key: string, changes: { label?: string; path?: string }): RawContent {
+  const page = content.pages[key];
+  if (!page) return content;
+  const next = { ...page };
+  if (changes.label !== undefined) next.label = changes.label.trim();
+  if (changes.path !== undefined) next.path = normalizePath(changes.path) ?? page.path;
+  return { ...content, pages: { ...content.pages, [key]: next } };
+}
+
+/** Moves a page up (-1) or down (1) in the list. */
+export function movePage(content: RawContent, key: string, delta: number): RawContent {
+  const keys = Object.keys(content.pages);
+  const from = keys.indexOf(key);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= keys.length) return content;
+  keys.splice(to, 0, keys.splice(from, 1)[0]!);
+  return { ...content, pages: Object.fromEntries(keys.map((entry) => [entry, content.pages[entry]!])) };
+}
+
+/** Deletes pages, keeping at least one. */
+export function deletePages(content: RawContent, keys: readonly string[]): RawContent {
+  const gone = new Set(keys);
+  const left = Object.entries(content.pages).filter(([key]) => !gone.has(key));
+  return left.length ? { ...content, pages: Object.fromEntries(left) } : content;
+}
+
+// ---------------------------------------------------------------------------
 // Resolving targets
 // ---------------------------------------------------------------------------
 
@@ -90,6 +150,7 @@ export function findBlock(content: RawContent, page: string, id: string) {
  */
 export function absolutePath(content: RawContent, page: string, target: Target): Seg[] | null {
   if (isSiteTarget(target)) return ["site", ...target.path];
+  if (isPageTarget(target)) return content.pages[page] ? ["pages", page, "settings", ...target.path] : null;
   const found = findBlock(content, page, target.root);
   return found ? ["pages", page, "blocks", found.index, "data", ...target.path] : null;
 }
@@ -131,6 +192,7 @@ export function targetChain(target: Target): Target[] {
 
 function rootField(def: SiteDef, content: RawContent, page: string, target: Target): Field | null {
   if (isSiteTarget(target)) return siteField(def);
+  if (isPageTarget(target)) return pageField(def);
   const found = findBlock(content, page, target.root);
   return found ? blockField(def, found.block.type) : null;
 }
@@ -151,6 +213,7 @@ export function blockSummary(def: SiteDef, entry: RawBlock): { label: string; de
 /** A short name for a target: "Papers", "Paper 2", "Site settings". */
 export function labelForTarget(def: SiteDef, content: RawContent, page: string, target: Target): string {
   if (isSiteTarget(target) && target.path.length === 0) return "Site settings";
+  if (isPageTarget(target) && target.path.length === 0) return "Page settings";
   if (isBlockTarget(target)) {
     const found = findBlock(content, page, target.root);
     return found ? blockSummary(def, found.block).label : "Block";
@@ -307,6 +370,16 @@ export function moveTarget(content: RawContent, page: string, target: Target, de
 }
 
 /** Inserts a block after another block, or at the end of the page when `afterId` is null or missing. */
+/** Puts a block only in Figma copies (below the page there, not on the site), or back on the page. */
+export function setFigmaOnly(content: RawContent, page: string, id: string, on: boolean): Edit {
+  const found = findBlock(content, page, id);
+  if (!found) return { content, select: null };
+  const { figmaOnly: _figmaOnly, ...rest } = found.block;
+  const next: RawBlock = on ? { ...rest, figmaOnly: true } : rest;
+  const blocks = pageBlocks(content, page).map((entry) => (entry.id === id ? next : entry));
+  return { content: { ...content, pages: { ...content.pages, [page]: { ...content.pages[page]!, blocks } } }, select: { root: id, path: [] } };
+}
+
 export function insertBlock(content: RawContent, page: string, entry: RawBlock, afterId: string | null): Edit {
   const blocks = [...pageBlocks(content, page)];
   const after = afterId ? blocks.findIndex((existing) => existing.id === afterId) : -1;
@@ -342,48 +415,84 @@ export function replaceStrings<T>(value: T, assets: Record<string, string>): T {
 
 /** Where swatch fields' palettes are (e.g. "palette"), across the site fields and every block. */
 export function palettePaths(def: SiteDef): Set<string> {
+  return namedLists(def, "swatch");
+}
+
+/** The lists whose entries other fields pick by name: swatch palettes ("palette") and pick lists ("colorSets"). */
+export function namedLists(def: SiteDef, only?: "swatch" | "pick"): Set<string> {
   const found = new Set<string>();
   const walk = (field: Field) => {
-    if (field.kind === "swatch") found.add(field.palette);
+    if (field.kind === "swatch" && only !== "pick") found.add(field.palette);
+    else if (field.kind === "pick" && only !== "swatch") found.add(field.from);
     else if (field.kind === "object") for (const child of Object.values(field.shape as Shape)) walk(child);
     else if (field.kind === "list") walk(field.item as Field);
   };
   walk(siteField(def));
+  walk(pageField(def));
   for (const type of Object.keys(def.blocks)) walk(blockField(def, type)!);
   return found;
 }
 
 /**
- * After a palette swatch is renamed, points every swatch field that used its old name at the new one, so a
- * renamed colour keeps its place as, say, the accent.
+ * The palette a swatch at `path` in the site settings picks from: `palette` beside it, else in each enclosing
+ * object out to the site fields. So each entry of a list of colour sets can hold its own palette.
  */
-export function renameSwatch(def: SiteDef, content: RawContent, palette: string, from: string, to: string): RawContent {
+export function resolvePalettePath(site: unknown, path: readonly Seg[], palette: string): Seg[] {
+  const relative = palette.split(".");
+  for (let end = path.length - 1; end > 0; end--) {
+    const candidate = [...path.slice(0, end), ...relative];
+    if (Array.isArray(getIn(site, candidate))) return candidate;
+  }
+  return relative;
+}
+
+/** Whether a list at `path` (e.g. "colorSets.1.palette") is one of the named lists (e.g. "palette"). */
+export function matchesNamedList(lists: Set<string>, path: string): boolean {
+  for (const key of lists) if (path === key || path.endsWith(`.${key}`)) return true;
+  return false;
+}
+
+/**
+ * After an entry of a named list is renamed (a palette colour, a colour set), points every field that used its old
+ * name at the new one, so a renamed colour keeps its place as, say, the accent. `list` is the list's full path in
+ * the site settings, e.g. "palette" or "colorSets.1.palette".
+ */
+export function renameSwatch(def: SiteDef, content: RawContent, list: string, from: string, to: string): RawContent {
   if (from === to) return content;
-  const walk = (field: Field, value: unknown): unknown => {
-    if (field.kind === "swatch") return field.palette === palette && value === from ? to : value;
+  const walk = (field: Field, value: unknown, path: Seg[] | null): unknown => {
+    if (field.kind === "swatch") {
+      if (value !== from) return value;
+      // In the site settings a palette is found from where the swatch is; a block's swatch names a site path.
+      const palette = path ? resolvePalettePath(content.site, path, field.palette).join(".") : field.palette;
+      return palette === list ? to : value;
+    }
+    if (field.kind === "pick") return field.from === list && value === from ? to : value;
     if (field.kind === "object" && isRecord(value)) {
       let out: Record<string, unknown> | null = null;
       for (const [key, child] of Object.entries(field.shape as Shape)) {
-        const next = walk(child, value[key]);
+        const next = walk(child, value[key], path && [...path, key]);
         if (next !== value[key]) (out ??= { ...value })[key] = next;
       }
       return out ?? value;
     }
     if (field.kind === "list" && Array.isArray(value)) {
-      const next = value.map((entry) => walk(field.item as Field, entry));
+      const next = value.map((entry, index) => walk(field.item as Field, entry, path && [...path, index]));
       return next.some((entry, index) => entry !== value[index]) ? next : value;
     }
     return value;
   };
-  const site = walk(siteField(def), content.site) as RawContent["site"];
+  const site = walk(siteField(def), content.site, []) as RawContent["site"];
   const pages = Object.fromEntries(
     Object.entries(content.pages).map(([key, page]) => [
       key,
-      { ...page, blocks: page.blocks.map((entry) => {
+      { ...page, ...(page.settings ? { settings: walk(pageField(def), page.settings, null) as Record<string, unknown> } : {}), blocks: page.blocks.map((entry) => {
         const field = blockField(def, entry.type);
-        return field ? { ...entry, data: walk(field, entry.data) as typeof entry.data } : entry;
+        return field ? { ...entry, data: walk(field, entry.data, null) as typeof entry.data } : entry;
       }) },
     ]),
   );
   return { ...content, site, pages };
 }
+
+/** The same as renameSwatch: renames work for every list fields pick from by name. */
+export const renameReferences = renameSwatch;

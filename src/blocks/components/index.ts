@@ -13,6 +13,8 @@ import Header from "./Header.js";
 import Lead from "./Lead.js";
 import Links from "./Links.js";
 import Mosaic from "./Mosaic.js";
+import Note from "./Note.js";
+import SideMosaic from "./SideMosaic.js";
 import Prose from "./Prose.js";
 import Quote from "./Quote.js";
 import Showcase from "./Showcase.js";
@@ -30,6 +32,8 @@ export const templateComponents: BlockComponents<Schema> = {
   emblem: Emblem,
   stack: Stack,
   mosaic: Mosaic,
+  note: Note,
+  sideMosaic: SideMosaic,
   lead: Lead,
   showcase: Showcase,
   cover: Cover,

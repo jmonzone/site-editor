@@ -1,8 +1,11 @@
 import type { ImageValue } from "../schema.js";
 import { field, item } from "../markers.js";
 
-/** `data-side` for a section that picks a side; nothing when it follows the page. */
-export const sideAttr = (side: string | null | undefined) => (side === "a" || side === "b" ? { "data-side": side } : {});
+/** A section's own side and colour set, as data attributes; none when it follows the page. */
+export const sideAttr = (side: string | null | undefined, colors?: string | null) => ({
+  ...(side === "a" || side === "b" ? { "data-side": side } : {}),
+  ...(colors ? { "data-colors": colors } : {}),
+});
 
 /** A photo, or nothing when it has no file. Clicking it in the editor opens its field. */
 export function Photo({ image, path, className, style }: { image: ImageValue | null | undefined; path: string; className?: string; style?: React.CSSProperties }) {
