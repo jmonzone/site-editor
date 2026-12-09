@@ -1421,6 +1421,112 @@ a:hover > .t-arrow,
   padding: 0 var(--gutter);
 }
 
+/* ------------------------------------------------------------------ Glitch emblem */
+
+/* The emblem in 3D: a face over ten darker copies a pixel apart (its edge), tilted by the script. The glitch layers
+   only show during a glitch, so at rest (and in Copy for Figma) it's the plain emblem. */
+.t-glitch {
+  --glitch-size: 320px;
+  display: flex;
+  justify-content: center;
+  padding: clamp(32px, 5vw, 72px) var(--gutter) clamp(16px, 2vw, 32px);
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.t-glitch[data-size="small"] {
+  --glitch-size: 200px;
+}
+
+.t-glitch[data-size="large"] {
+  --glitch-size: 440px;
+}
+
+.t-glitch-stage {
+  width: min(var(--glitch-size), 70vw);
+  aspect-ratio: 1;
+  perspective: 900px;
+}
+
+.t-glitch-object {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.t-glitch-object:active {
+  cursor: grabbing;
+}
+
+.t-glitch-object > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.t-glitch-face,
+.t-glitch-edge,
+.t-glitch-slice {
+  object-fit: contain;
+  filter: var(--emblem-filter, none);
+}
+
+/* The face can be clicked in the editor to open its field. */
+.t-glitch-object > .t-glitch-face {
+  pointer-events: auto;
+  transform: translateZ(0);
+}
+
+.t-glitch-edge {
+  transform: translateZ(calc(var(--depth) * -1px));
+  filter: var(--emblem-filter, none) brightness(0.42);
+}
+
+.t-glitch-ghost,
+.t-glitch-slice,
+.t-glitch-scan {
+  display: none;
+}
+
+.t-glitch-object[data-glitch] :is(.t-glitch-ghost, .t-glitch-slice, .t-glitch-scan) {
+  display: block;
+}
+
+.t-glitch-ghost,
+.t-glitch-scan {
+  -webkit-mask: var(--glitch-mask) center / contain no-repeat;
+  mask: var(--glitch-mask) center / contain no-repeat;
+}
+
+/* Red and cyan copies just behind the face, pulled apart. */
+.t-glitch-ghost {
+  opacity: 0.9;
+}
+
+.t-glitch-ghost[data-tint="red"] {
+  background: #ff2a4f;
+  transform: translate3d(calc(var(--ghost-x, 4px) * -1), 0, -0.5px);
+}
+
+.t-glitch-ghost[data-tint="cyan"] {
+  background: #19e6ff;
+  transform: translate3d(var(--ghost-x, 4px), 0, -0.5px);
+}
+
+/* Lines of the background colour across the face. */
+.t-glitch-scan {
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, var(--bg) 2px 4px);
+  opacity: 0.55;
+  transform: translateZ(1.5px);
+}
+
 .t-prose {
   padding: clamp(24px, 3vw, 48px) 0;
   background: var(--bg);

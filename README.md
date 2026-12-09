@@ -71,7 +71,7 @@ colours (a view transition; a plain page load where that's unsupported or motion
 the knob in the middle, for a landing. It replaces the pill switch of the "Switch sides" menu.
 
 Blocks: header, split, emblem door, feature stack, mosaic, mosaic by side (a half per side under a split hero, with rows across both), lead story, showcase, cover story, cards (also as a list with no photos, like an archive, or as big names with one photo beside them), statement, page
-title, photo, video (with an optional heading and a link beside it, such as the channel), gallery, text, quote, facts, steps, big links, call to action, inquiry form, mockup note (a magenta FPO tag saying where motion, 3D or interaction would go) and footer (one band, or a
+title, photo, video (with an optional heading and a link beside it, such as the channel), gallery, text, quote, facts, steps, big links, call to action, inquiry form, glitch emblem (the emblem in 3D: it tilts toward the cursor, spins when dragged, and glitches in red and cyan on a click or tap, on fast moves and now and then on its own; still with reduced motion and in Copy for Figma), mockup note (a magenta FPO tag saying where motion, 3D or interaction would go) and footer (one band, or a
 half per side with or without a bar under it).
 A demo site can show every block in every style; client sites spread the same blocks into their schemas.
 

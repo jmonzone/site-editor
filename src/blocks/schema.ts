@@ -532,6 +532,31 @@ export const templateBlocks = {
         ),
       },
     }),
+    glitch: block({
+      label: "Glitch emblem",
+      fields: {
+        side,
+        colors,
+        image: f.optional(
+          f.image({
+            label: "Image",
+            help: "Leave empty for the site's emblem. A light, one-colour mark on a transparent background works best: like the emblem, it turns dark on light colours.",
+          }),
+        ),
+        size: f.select(
+          [
+            { value: "small", label: "Small (200px)" },
+            { value: "medium", label: "Medium (320px)" },
+            { value: "large", label: "Large (440px)" },
+          ],
+          {
+            label: "Size",
+            default: "medium",
+            help: "It tilts in 3D toward the cursor, spins when dragged, glitches when clicked or tapped and now and then on its own. Still when motion is reduced.",
+          },
+        ),
+      },
+    }),
     figure: block({
       label: "Photo",
       fields: {

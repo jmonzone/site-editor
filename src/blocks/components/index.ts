@@ -9,6 +9,7 @@ import Figure from "./Figure.js";
 import Footer from "./Footer.js";
 import Form from "./Form.js";
 import Gallery from "./Gallery.js";
+import GlitchEmblem from "./GlitchEmblem.js";
 import Header from "./Header.js";
 import Lead from "./Lead.js";
 import Links from "./Links.js";
@@ -30,6 +31,7 @@ export const templateComponents: BlockComponents<Schema> = {
   header: Header,
   split: Split,
   emblem: Emblem,
+  glitch: GlitchEmblem,
   stack: Stack,
   mosaic: Mosaic,
   note: Note,
