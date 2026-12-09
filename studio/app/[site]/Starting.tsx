@@ -3,11 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-/** Shown while a site's dev server starts; checks again every second. */
+/**
+ * Shown while a site's dev server starts; checks again every second. The editor's ?page and ?mode are kept, so a
+ * refresh still opens where it was; ?restart isn't, or every check would start the server again.
+ */
 export function Starting({ id, url }: { id: string; url: string }) {
   const router = useRouter();
   useEffect(() => {
-    const timer = setInterval(() => router.replace(`/${id}`), 1000);
+    const query = new URLSearchParams(window.location.search);
+    query.delete("restart");
+    const target = `/${id}${query.size > 0 ? `?${query}` : ""}`;
+    const timer = setInterval(() => router.replace(target), 1000);
     return () => clearInterval(timer);
   }, [id, router]);
 

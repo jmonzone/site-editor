@@ -142,6 +142,15 @@
   border-left: 1px solid var(--se-line);
 }
 
+/* Preview has no panel: the stage takes the whole body. */
+.se-body[data-mode="preview"] {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.se-panel[hidden] {
+  display: none;
+}
+
 .se-panel-scroll {
   height: 100%;
   overflow-y: auto;

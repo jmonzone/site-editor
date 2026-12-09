@@ -37,6 +37,7 @@ export default async function SitePage({ params, searchParams }: Props) {
   }
 
   const { content, sha } = await loadEditorContent(schema, studioEnv(), site.dir);
+  const mode = (await searchParams).mode === "preview" ? "preview" : "edit";
   return (
     <EditorShell
       site={schema}
@@ -49,6 +50,7 @@ export default async function SitePage({ params, searchParams }: Props) {
       siteUrl={site.url}
       home={{ href: "/", label: "All sites" }}
       canCapture
+      initialMode={mode}
     />
   );
 }

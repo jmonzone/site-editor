@@ -58,6 +58,11 @@ export interface EditorShellProps {
   home?: { href: string; label: string };
   /** Offer "Copy for Figma", which needs a local headless browser (`next dev`). */
   canCapture?: boolean;
+  /**
+   * The mode it opens in: pass the editor URL's `?mode` (the shell keeps "preview" there) so a refresh stays in
+   * preview. Edit by default.
+   */
+  initialMode?: CanvasMode;
 }
 
 type Device = "desktop" | "tablet" | "mobile";
@@ -131,12 +136,13 @@ export function EditorShell({
   siteUrl,
   home,
   canCapture = false,
+  initialMode = "edit",
 }: EditorShellProps) {
   const [state, dispatch] = useReducer(editorReducer, undefined, () => initialState(initialContent, initialSha, pageList(site, initialContent)[0]?.key ?? "home"));
   // The draft's pages: a site with editable pages can add, rename, reorder and delete them.
   const pages = useMemo(() => pageList(site, state.draft), [site, state.draft]);
   const pageOf = (key: string) => pages.find((entry) => entry.key === key);
-  const [mode, setMode] = useState<CanvasMode>("edit");
+  const [mode, setMode] = useState<CanvasMode>(initialMode);
   const [device, setDevice] = useState<Device>("desktop");
   const captureWidth = DEVICES.find((entry) => entry.value === device)!.captureWidth;
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -225,6 +231,15 @@ export function EditorShell({
     url.searchParams.set("page", openPath);
     window.history.replaceState(window.history.state, "", url);
   }, [openPath]);
+
+  // Keep preview in the editor's URL too (?mode=preview), so a refresh stays in it; edit is the default, so no mode.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if ((url.searchParams.get("mode") ?? "edit") === mode) return;
+    if (mode === "preview") url.searchParams.set("mode", "preview");
+    else url.searchParams.delete("mode");
+    window.history.replaceState(window.history.state, "", url);
+  }, [mode]);
 
   useEffect(() => {
     if (!restored.current || dialog?.kind === "restore") return;
@@ -766,7 +781,7 @@ export function EditorShell({
         </div>
       </header>
 
-      <div className="se-body">
+      <div className="se-body" data-mode={mode}>
         <div
           className="se-stage"
           onClick={(event) => {
@@ -807,7 +822,8 @@ export function EditorShell({
           )}
         </div>
 
-        <aside className="se-panel" aria-label="Editor">
+        {/* Hidden in preview, so the page has the room; kept mounted so it comes back as it was. */}
+        <aside className="se-panel" aria-label="Editor" hidden={mode === "preview"}>
           <Panel
             site={site}
             content={state.draft}
