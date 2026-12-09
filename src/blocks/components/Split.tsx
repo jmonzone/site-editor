@@ -6,7 +6,7 @@ import { FOCUS, Photo } from "../ui.js";
 export default function Split({ data, site }: Props<"split">) {
   const emblem = data.showEmblem ? site.emblem : null;
   return (
-    <section className="t-split" data-height={data.height} aria-label={data.prompt ?? "Choose a side"}>
+    <section className="t-split" data-height={data.height} data-same-titles={data.sameTitleSize || undefined} aria-label={data.prompt ?? "Choose a side"}>
       {(["a", "b"] as Side[]).map((side) => {
         const { label, tagline, href, image, links, focus } = site.sides[side];
         return (

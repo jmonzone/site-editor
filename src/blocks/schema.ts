@@ -413,6 +413,10 @@ export const templateBlocks = {
         prompt: f.optional(f.text({ label: "Prompt", placeholder: "Choose a side" })),
         showEmblem: f.boolean({ label: "Emblem in the middle", default: true }),
         showLinks: f.boolean({ label: "List each side's pages", default: true }),
+        sameTitleSize: f.boolean({
+          label: "Both titles the same size",
+          help: "Some styles set each side's type at its own size (One brand, two moods makes the first side's bigger).",
+        }),
       },
     }),
     emblem: block({

@@ -528,6 +528,16 @@ a:hover > .t-arrow,
   color: #fff;
 }
 
+/* The text over a photo is always white, on a dark scrim that holds behind it and fades out below the header, so it
+   reads on any photo (white on a white photo under the scrim is still 5.7:1). */
+.t-header-scrim {
+  position: absolute;
+  inset: 0 0 -64px;
+  z-index: -1;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.6) 0%, rgb(0 0 0 / 0.6) 55%, rgb(0 0 0 / 0) 100%);
+  pointer-events: none;
+}
+
 .t-header[data-overlay] .t-brand-emblem {
   filter: none;
 }
@@ -773,6 +783,11 @@ a:hover > .t-arrow,
 .t-split-title {
   margin: 0;
   font-size: calc(var(--scale) * clamp(56px, 8.5vw, 140px));
+}
+
+/* Both titles at the base size, whatever scale the style gives each side. */
+.t-split[data-same-titles] .t-split-title {
+  font-size: clamp(56px, 8.5vw, 140px);
 }
 
 .t-split-link {

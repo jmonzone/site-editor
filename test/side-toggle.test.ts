@@ -61,3 +61,10 @@ describe("the header's side toggle", () => {
     expect(coverRadius(250, 30, 300, 400)).toBeCloseTo(Math.hypot(250, 370));
   });
 });
+
+describe("the header over a photo", () => {
+  it("puts a dark scrim behind its text, and only then", () => {
+    expect(header({ overlay: true })).toContain('<span class="t-header-scrim" aria-hidden="true"></span>');
+    expect(header({ overlay: false })).not.toContain("t-header-scrim");
+  });
+});

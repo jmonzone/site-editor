@@ -70,6 +70,8 @@ export default function Header({ data, site }: Props<"header">) {
       data-toggle={toggle ?? undefined}
       {...sideAttr(data.side, data.colors)}
     >
+      {/* Over a photo: a dark scrim behind the white text, a real element so Copy for Figma keeps it. */}
+      {data.overlay && <span className="t-header-scrim" aria-hidden="true" />}
       <Link className="t-header-brand" href="/">
         <Brand name={site.name} emblem={site.emblem} />
       </Link>
