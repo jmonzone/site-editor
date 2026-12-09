@@ -65,6 +65,11 @@ another, and any section, the header included, can pick its own (for a page that
 starts from the schema's defaults. Before page fields, a header's Colours set the whole page's: move it to the
 page's `settings.colors` when upgrading, or it colours only the header.
 
+**Side toggle:** a header can show a sliding switch between the two sides (Side toggle, in its panel), next to the
+name and on phones too. Flipping it slides the knob, then the other side's page wipes in from the knob in its own
+colours (a view transition; a plain page load where that's unsupported or motion is reduced). "At neither side" puts
+the knob in the middle, for a landing. It replaces the pill switch of the "Switch sides" menu.
+
 Blocks: header, split, emblem door, feature stack, mosaic, mosaic by side (a half per side under a split hero, with rows across both), lead story, showcase, cover story, cards (also as a list with no photos, like an archive, or as big names with one photo beside them), statement, page
 title, photo, video (with an optional heading and a link beside it, such as the channel), gallery, text, quote, facts, steps, big links, call to action, inquiry form, mockup note (a magenta FPO tag saying where motion, 3D or interaction would go) and footer (one band, or a
 half per side with or without a bar under it).

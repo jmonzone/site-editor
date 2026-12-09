@@ -244,6 +244,18 @@ export const templateBlocks = {
           ],
           { label: "Menu", default: "sides" },
         ),
+        toggle: f.select(
+          [
+            { value: "off", label: "None" },
+            { value: "side", label: "On, at this side" },
+            { value: "neither", label: "On, at neither side" },
+          ],
+          {
+            label: "Side toggle",
+            default: "off",
+            help: "A sliding switch between the two sides, on phones too; flipping it wipes over to the other side's page. On a page of neither side, such as a landing, the knob waits in the middle. It replaces the menu's switch.",
+          },
+        ),
         overlay: f.boolean({ label: "Over the next section", help: "Transparent, for a page that opens with a photo." }),
         layout: f.select(
           [
