@@ -2,10 +2,11 @@ import { field } from "../../markers.js";
 import { embedUrl, parseVideo, posterUrl } from "../media.js";
 import type { Props } from "../schema.js";
 import { Arrow, sideAttr } from "../ui.js";
+import VideoHero from "./VideoHero.js";
 
 /**
  * A YouTube or Vimeo player in a 16:9 frame; with no link, an empty wireframe frame. With a heading (and a link
- * beside it, such as the channel), it's a section of its own.
+ * beside it, such as the channel), it's a section of its own. As a hero, it fills the first screen (see VideoHero).
  */
 export default function Video({ id, data }: Props<"video">) {
   const video = parseVideo(data.url);
@@ -13,6 +14,23 @@ export default function Video({ id, data }: Props<"video">) {
   const more = data.more?.label && data.more.href ? data.more : null;
   const headed = !!(data.heading || more);
   const headingId = `${id}-heading`;
+
+  if (data.hero && video) {
+    return (
+      <VideoHero
+        id={id}
+        video={video}
+        title={data.title}
+        heading={data.heading}
+        caption={data.caption}
+        more={more}
+        poster={data.poster}
+        zoom={data.zoom}
+        side={data.side}
+        colors={data.colors}
+      />
+    );
+  }
 
   const player = (
     <div className="t-video-frame">
@@ -22,10 +40,12 @@ export default function Video({ id, data }: Props<"video">) {
             // eslint-disable-next-line @next/next/no-img-element
             <img className="t-video-poster" src={poster} alt="" loading="lazy" />
           )}
+          {/* YouTube shows a black "configuration error" player when it can't tell which site embeds it. */}
           <iframe
             src={embedUrl(video)}
             title={data.title}
             loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
             allowFullScreen
           />

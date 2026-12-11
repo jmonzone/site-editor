@@ -80,10 +80,22 @@
   --emblem-filter: invert(calc(1 - var(--color-second-background-dark, 1)));
 }
 
-/* ------------------------------------------------------------------ Style: one brand, two moods (default) */
+/* A header (its background, once it has one) and its floating switch in the dark colours, like the footer. Over
+   whichever side's colours the rules above give them. */
+.t-site :is(.t-header, .t-float-switch)[data-dark] {
+  --bg: var(--dark) !important;
+  --fg: var(--on-dark) !important;
+  --line: var(--on-dark-line) !important;
+  --accent: var(--on-dark) !important;
+  --accent-text: var(--on-dark) !important;
+  --on-accent: var(--dark) !important;
+  --emblem-filter: var(--dark-emblem-filter) !important;
+}
 
-.t-site,
-.t-site[data-look="moods"] :is([data-side="a"], [data-type="a"]) {
+/* ------------------------------------------------------------------ Styles with each side's own type */
+
+/* The default type, the first side's of One brand, two moods. */
+.t-site {
   --display-weight: 800;
   --display-case: uppercase;
   --display-tracking: -0.02em;
@@ -95,44 +107,103 @@
   --radius: 2px;
 }
 
-.t-site[data-look="moods"]:has(.t-header[data-side="b"]),
-.t-site[data-look="moods"] :is([data-side="b"], [data-type="b"]) {
-  --display-weight: 500;
-  --display-case: none;
-  --display-tracking: -0.03em;
-  --display-leading: 1;
-  --ui-case: none;
-  --ui-tracking: 0;
-  --ui-weight: 500;
-  --scale: 0.9;
+/* One brand, two moods (default): heavy capitals on the first side, calm on the second. Each side's type is set as
+   --a-* and --b-*, used below. */
+.t-site[data-look="moods"] {
+  --a-display-weight: 800;
+  --a-display-case: uppercase;
+  --a-display-tracking: -0.02em;
+  --a-display-leading: 0.92;
+  --a-ui-case: uppercase;
+  --a-ui-tracking: 0.08em;
+  --a-ui-weight: 600;
+  --a-scale: 1.12;
+  --b-display-weight: 500;
+  --b-display-case: none;
+  --b-display-tracking: -0.03em;
+  --b-display-leading: 1;
+  --b-ui-case: none;
+  --b-ui-tracking: 0;
+  --b-ui-weight: 500;
+  --b-scale: 0.9;
 }
 
-/* ------------------------------------------------------------------ Style: two looks */
+/* Two looks: each side its own shape, with rounder corners on the second. */
+.t-site[data-look="duo"] {
+  --a-display-weight: 600;
+  --a-display-case: none;
+  --a-display-tracking: -0.015em;
+  --a-display-leading: 1;
+  --a-ui-case: uppercase;
+  --a-ui-tracking: 0.12em;
+  --a-ui-weight: 600;
+  --a-scale: 1;
+  --b-display-weight: 500;
+  --b-display-case: none;
+  --b-display-tracking: -0.035em;
+  --b-display-leading: 0.98;
+  --b-ui-case: none;
+  --b-ui-tracking: 0;
+  --b-ui-weight: 500;
+  --b-scale: 0.92;
+}
 
 .t-site[data-look="duo"],
 .t-site[data-look="duo"] :is([data-side="a"], [data-type="a"]) {
-  --display-weight: 600;
-  --display-case: none;
-  --display-tracking: -0.015em;
-  --display-leading: 1;
-  --ui-case: uppercase;
-  --ui-tracking: 0.12em;
-  --ui-weight: 600;
-  --scale: 1;
   --radius: 0;
 }
 
 .t-site[data-look="duo"]:has(.t-header[data-side="b"]),
 .t-site[data-look="duo"] :is([data-side="b"], [data-type="b"]) {
-  --display-weight: 500;
-  --display-case: none;
-  --display-tracking: -0.035em;
-  --display-leading: 0.98;
-  --ui-case: none;
-  --ui-tracking: 0;
-  --ui-weight: 500;
-  --scale: 0.92;
   --radius: 14px;
+}
+
+/* Site settings' "Type on both sides" can give both sides one side's type (colours stay each side's). */
+.t-site[data-same-type="a"] {
+  --b-display-weight: var(--a-display-weight);
+  --b-display-case: var(--a-display-case);
+  --b-display-tracking: var(--a-display-tracking);
+  --b-display-leading: var(--a-display-leading);
+  --b-ui-case: var(--a-ui-case);
+  --b-ui-tracking: var(--a-ui-tracking);
+  --b-ui-weight: var(--a-ui-weight);
+  --b-scale: var(--a-scale);
+}
+
+.t-site[data-same-type="b"] {
+  --a-display-weight: var(--b-display-weight);
+  --a-display-case: var(--b-display-case);
+  --a-display-tracking: var(--b-display-tracking);
+  --a-display-leading: var(--b-display-leading);
+  --a-ui-case: var(--b-ui-case);
+  --a-ui-tracking: var(--b-ui-tracking);
+  --a-ui-weight: var(--b-ui-weight);
+  --a-scale: var(--b-scale);
+}
+
+/* The first side's type on a page and the first side's parts, the second side's on a second-side page and its parts. */
+.t-site:is([data-look="moods"], [data-look="duo"]),
+.t-site:is([data-look="moods"], [data-look="duo"]) :is([data-side="a"], [data-type="a"]) {
+  --display-weight: var(--a-display-weight);
+  --display-case: var(--a-display-case);
+  --display-tracking: var(--a-display-tracking);
+  --display-leading: var(--a-display-leading);
+  --ui-case: var(--a-ui-case);
+  --ui-tracking: var(--a-ui-tracking);
+  --ui-weight: var(--a-ui-weight);
+  --scale: var(--a-scale);
+}
+
+.t-site:is([data-look="moods"], [data-look="duo"]):has(.t-header[data-side="b"]),
+.t-site:is([data-look="moods"], [data-look="duo"]) :is([data-side="b"], [data-type="b"]) {
+  --display-weight: var(--b-display-weight);
+  --display-case: var(--b-display-case);
+  --display-tracking: var(--b-display-tracking);
+  --display-leading: var(--b-display-leading);
+  --ui-case: var(--b-ui-case);
+  --ui-tracking: var(--b-ui-tracking);
+  --ui-weight: var(--b-ui-weight);
+  --scale: var(--b-scale);
 }
 
 /* ------------------------------------------------------------------ Style: classic (both sides alike) */
@@ -267,17 +338,21 @@ main:focus {
 .t-switch a,
 .t-side-toggle-name,
 .t-split-title,
+.t-gate-title,
+.t-plain-line,
 .t-door-title,
 .t-cover-title,
 .t-section-title,
 .t-title-text,
 .t-statement-text,
+.t-video-hero-title,
 .t-cta-title,
 .t-links-label,
 .t-quote p,
 .t-footer-head,
 .t-stack-title,
 .t-mosaic-title,
+.t-mosaic-panel-title,
 .t-lead-title,
 .t-showcase-title,
 .t-step-number,
@@ -440,12 +515,14 @@ a:hover > .t-arrow,
   text-decoration: none;
 }
 
+/* The links stay on one line each, so when there's no room they run past the edge, where HeaderFit sees it. */
 .t-header-nav {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: flex-end;
   gap: 28px;
+  white-space: nowrap;
 }
 
 .t-menu,
@@ -528,14 +605,8 @@ a:hover > .t-arrow,
   color: #fff;
 }
 
-/* The text over a photo is always white, on a dark scrim that holds behind it and fades out below the header, so it
-   reads on any photo (white on a white photo under the scrim is still 5.7:1). */
-.t-header-scrim {
-  position: absolute;
-  inset: 0 0 -64px;
-  z-index: -1;
-  background: linear-gradient(to bottom, rgb(0 0 0 / 0.6) 0%, rgb(0 0 0 / 0.6) 55%, rgb(0 0 0 / 0) 100%);
-  pointer-events: none;
+.t-header[data-line="none"] {
+  border-bottom-color: transparent;
 }
 
 .t-header[data-overlay] .t-brand-emblem {
@@ -549,6 +620,213 @@ a:hover > .t-arrow,
 .t-header[data-overlay] .t-switch a[aria-current] {
   background: #fff;
   color: #000;
+}
+
+/* Each part of a header over a photo (the name, each menu, the Menu button) takes white or black text, whichever
+   reads better on the photo right under it, measured in the browser (HeaderTone). White until measured. */
+.t-header[data-overlay] [data-tone] {
+  transition: color 0.3s ease;
+}
+
+.t-header[data-overlay] [data-tone="dark"] {
+  color: #000;
+}
+
+.t-header[data-overlay] [data-tone] .t-brand-emblem {
+  transition: filter 0.3s ease;
+}
+
+.t-header[data-overlay] [data-tone="dark"] .t-brand-emblem {
+  filter: invert(1);
+}
+
+.t-header[data-overlay] .t-switch[data-tone="dark"] a[aria-current] {
+  background: #000;
+  color: #fff;
+}
+
+.t-header[data-overlay] .t-menu-group + .t-menu-group[data-tone="dark"] {
+  border-color: rgb(0 0 0 / 0.3);
+}
+
+/* A header that stays at the top as the page scrolls. Over a photo it's fixed, clear at the top, and once the page
+   moves (data-stuck, from HeaderStick) it takes its own colours: a background, its text colour in place of the
+   black or white measured from the photo, and its line unless that's off. A Figma copy shows it at the top, clear. */
+.t-header[data-sticky] {
+  position: sticky;
+  top: 0;
+}
+
+.t-header[data-sticky][data-overlay] {
+  position: fixed;
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease,
+    border-color 0.3s ease,
+    padding 0.3s ease;
+}
+
+.t-header[data-sticky][data-overlay] .t-brand {
+  transition: font-size 0.3s ease;
+}
+
+/* The name big in the middle, not over a photo, is fixed too, so it can shrink without moving the page: a space
+   holds its full height in the page (HeaderStick keeps the space to the header's height at the top). So is a header
+   clear until the page scrolls, styled as one over a photo (data-overlay) but with the space after it. */
+.t-header[data-sticky][data-layout="big"]:not([data-overlay]) {
+  position: fixed;
+  right: 0;
+  left: 0;
+  transition: padding 0.3s ease;
+}
+
+.t-header[data-sticky][data-layout="big"]:not([data-overlay]) .t-brand {
+  transition: font-size 0.3s ease;
+}
+
+.t-header-space {
+  height: var(--header-space, 73px);
+}
+
+.t-header[data-layout="big"] + .t-header-space {
+  height: var(--header-space, calc(2 * clamp(18px, 2.4vw, 32px) + clamp(22px, 3.6vw, 56px) + 1px));
+}
+
+/* A link to a section of the page lands it under a header that stays at the top, not behind it. */
+:root:has(.t-header[data-sticky]) {
+  scroll-padding-top: 88px;
+}
+
+/* A menu that waits until the page has scrolled past its first section (data-past, from HeaderStick), such as a
+   photo gate that lists the pages itself, then fades in. Hidden in a Figma copy, which shows the top. */
+.t-header[data-menu-later] :is(.t-header-nav, .t-header-mobile) {
+  transition:
+    opacity 0.3s ease,
+    visibility 0.3s;
+}
+
+.t-header[data-menu-later]:not([data-past]) :is(.t-header-nav, .t-header-mobile),
+:root[data-se-mode="capture"] .t-header[data-menu-later] :is(.t-header-nav, .t-header-mobile) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-header[data-sticky]:is([data-overlay], [data-layout="big"]),
+  .t-header[data-sticky]:is([data-overlay], [data-layout="big"]) .t-brand,
+  .t-header[data-menu-later] :is(.t-header-nav, .t-header-mobile) {
+    transition: none;
+  }
+}
+
+:root:not([data-se-mode="capture"]) .t-header[data-overlay][data-stuck] {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+:root:not([data-se-mode="capture"]) .t-header[data-overlay][data-stuck]:not([data-line="none"]) {
+  border-color: var(--line);
+}
+
+:root:not([data-se-mode="capture"]) .t-header[data-overlay][data-stuck] [data-tone] {
+  color: inherit;
+}
+
+:root:not([data-se-mode="capture"]) .t-header[data-overlay][data-stuck] .t-brand-emblem {
+  filter: var(--emblem-filter);
+}
+
+:root:not([data-se-mode="capture"]) .t-header[data-overlay][data-stuck] .t-switch a[aria-current] {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+:root:not([data-se-mode="capture"]) .t-header[data-overlay][data-stuck] .t-menu-group + .t-menu-group {
+  border-color: var(--line);
+}
+
+/* The big name shrinks to a slim bar once the page moves, and grows back at the top. */
+:root:not([data-se-mode="capture"]) .t-header[data-layout="big"][data-sticky][data-stuck] {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+:root:not([data-se-mode="capture"]) .t-header[data-layout="big"][data-sticky][data-stuck] .t-brand {
+  font-size: 22px;
+}
+
+:root[data-se-mode="capture"] .t-header[data-sticky]:not([data-overlay]) {
+  position: relative;
+}
+
+:root[data-se-mode="capture"] .t-header:not([data-overlay]) + .t-header-space {
+  display: none;
+}
+
+:root[data-se-mode="capture"] .t-header[data-sticky][data-overlay] {
+  position: absolute;
+}
+
+/* The switch floating at the bottom centre of the screen, in this side's colours, with room left under the footer
+   so it never covers the last line. Copy for Figma shows it at the bottom of the first screen. The nav stays in the
+   page (no layer of its own) and the pill and the line above it each float, so the line can blend with the page. */
+.t-float-switch {
+  /* The pill's height: its border, padding and link padding, top and bottom, and one line of its 15px type. */
+  --float-bottom: max(20px, env(safe-area-inset-bottom));
+  --float-pill: calc(2 * (1.5px + 3px + 7px) + 15px * var(--display-leading));
+}
+
+.t-float-switch :is(.t-switch, .t-float-lead) {
+  position: fixed;
+  left: 50%;
+  z-index: 40;
+  transform: translateX(-50%);
+}
+
+.t-float-switch .t-switch {
+  bottom: var(--float-bottom);
+  border-color: var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
+}
+
+/* A line right above it, such as "by way of", as plain text that inverts whatever is under it as the page scrolls,
+   a playing film included: white on black, black on white (other colours come out as their opposites). */
+.t-float-lead {
+  bottom: calc(var(--float-bottom) + var(--float-pill) + 6px);
+  margin: 0;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-style: italic;
+  line-height: 1.2;
+  white-space: nowrap;
+  mix-blend-mode: difference;
+}
+
+.t-site:has(.t-float-switch) .t-footer {
+  padding-bottom: 104px;
+}
+
+.t-site:has(.t-float-lead) .t-footer {
+  padding-bottom: 132px;
+}
+
+:root[data-se-mode="capture"] .t-float-switch :is(.t-switch, .t-float-lead) {
+  position: absolute;
+  top: auto;
+}
+
+:root[data-se-mode="capture"] .t-float-switch .t-switch {
+  bottom: calc(100% - 100vh + 20px);
+}
+
+/* A Figma copy can't blend, so the line takes this side's text colour there. */
+:root[data-se-mode="capture"] .t-float-lead {
+  bottom: calc(100% - 100vh + 20px + var(--float-pill) + 6px);
+  color: var(--fg);
+  mix-blend-mode: normal;
 }
 
 .t-header-mobile {
@@ -602,12 +880,23 @@ a:hover > .t-arrow,
   flex-wrap: wrap;
 }
 
+/* The Menu button in place of the links once they don't fit beside the name (data-fit, from HeaderFit), at whatever
+   width that is; until the script has looked, on any narrow screen. */
+.t-header[data-fit="menu"] .t-header-nav {
+  display: none;
+}
+
+.t-header[data-fit="menu"] .t-header-mobile {
+  display: block;
+  margin-left: auto;
+}
+
 @media (max-width: 960px) {
-  .t-header-nav {
+  .t-header:not([data-fit]) .t-header-nav {
     display: none;
   }
 
-  .t-header-mobile {
+  .t-header:not([data-fit]) .t-header-mobile {
     display: block;
     margin-left: auto;
   }
@@ -723,6 +1012,101 @@ a:hover > .t-arrow,
 :root[data-side-switch]::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* Changing pages with the glitch (PageGlitch), like the BRIDGE emblem's: red and cyan ghosts pull apart from the
+   type and scan lines cross the page as it goes ("out"), the pages cross-fade (the script animates that), and the
+   other page's ghosts wobble back into place as it comes in ("in"). Small offsets that ease, so nothing flashes. */
+:root[data-page-glitch]::view-transition-old(root),
+:root[data-page-glitch]::view-transition-new(root) {
+  animation: none;
+}
+
+:root[data-page-glitch] .t-site::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.16) 2px 4px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+:root[data-page-glitch="out"] .t-site {
+  animation: t-ghosts-out 160ms ease-in forwards;
+}
+
+:root[data-page-glitch="out"] .t-site::after {
+  animation: t-scan-in 160ms ease-in forwards;
+}
+
+:root[data-page-glitch="in"] .t-site {
+  animation: t-ghosts-in 600ms ease-out forwards;
+}
+
+:root[data-page-glitch="in"] .t-site::after {
+  animation: t-scan-out 600ms ease-out forwards;
+}
+
+@keyframes t-ghosts-out {
+  from {
+    text-shadow:
+      0 0 0 rgb(255 42 79 / 0),
+      0 0 0 rgb(25 230 255 / 0);
+  }
+  to {
+    text-shadow:
+      -6px 0 0 rgb(255 42 79 / 0.85),
+      6px 0 0 rgb(25 230 255 / 0.85);
+  }
+}
+
+@keyframes t-ghosts-in {
+  0% {
+    text-shadow:
+      -6px 0 0 rgb(255 42 79 / 0.85),
+      6px 0 0 rgb(25 230 255 / 0.85);
+  }
+  20% {
+    text-shadow:
+      5px 0 0 rgb(255 42 79 / 0.8),
+      -5px 0 0 rgb(25 230 255 / 0.8);
+  }
+  40% {
+    text-shadow:
+      -3px 0 0 rgb(255 42 79 / 0.7),
+      3px 0 0 rgb(25 230 255 / 0.7);
+  }
+  60% {
+    text-shadow:
+      2px 0 0 rgb(255 42 79 / 0.55),
+      -2px 0 0 rgb(25 230 255 / 0.55);
+  }
+  80% {
+    text-shadow:
+      -1px 0 0 rgb(255 42 79 / 0.35),
+      1px 0 0 rgb(25 230 255 / 0.35);
+  }
+  100% {
+    text-shadow:
+      0 0 0 rgb(255 42 79 / 0),
+      0 0 0 rgb(25 230 255 / 0);
+  }
+}
+
+@keyframes t-scan-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes t-scan-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 /* ------------------------------------------------------------------ Split */
@@ -1457,10 +1841,12 @@ a:hover > .t-arrow,
   --glitch-size: 440px;
 }
 
+/* The perspective as a plain number too, so the edge (below) can make up for it. */
 .t-glitch-stage {
+  --glitch-perspective: 900;
   width: min(var(--glitch-size), 70vw);
   aspect-ratio: 1;
-  perspective: 900px;
+  perspective: calc(var(--glitch-perspective) * 1px);
 }
 
 .t-glitch-object {
@@ -1499,18 +1885,19 @@ a:hover > .t-arrow,
   transform: translateZ(0);
 }
 
+/* The edge: darker copies a pixel apart behind the face. Each is enlarged by as much as the perspective shrinks it,
+   so face-on (at rest) they sit exactly behind the face and none shows round it; they show as the edge once it turns. */
 .t-glitch-edge {
-  transform: translateZ(calc(var(--depth) * -1px));
+  transform: translateZ(calc(var(--depth) * -1px)) scale(calc(1 + var(--depth) / var(--glitch-perspective)));
   filter: var(--emblem-filter, none) brightness(0.42);
 }
 
-.t-glitch-ghost,
-.t-glitch-slice,
-.t-glitch-scan {
+/* The glitch's layers only while it glitches. As specific as .t-site img (which shows every image), and later. */
+.t-glitch-object > :is(.t-glitch-ghost, .t-glitch-slice, .t-glitch-scan) {
   display: none;
 }
 
-.t-glitch-object[data-glitch] :is(.t-glitch-ghost, .t-glitch-slice, .t-glitch-scan) {
+.t-glitch-object[data-glitch] > :is(.t-glitch-ghost, .t-glitch-slice, .t-glitch-scan) {
   display: block;
 }
 
@@ -1540,6 +1927,161 @@ a:hover > .t-arrow,
   background: repeating-linear-gradient(to bottom, transparent 0 2px, var(--bg) 2px 4px);
   opacity: 0.55;
   transform: translateZ(1.5px);
+}
+
+/* Over a background photo, darkened by a shade (an element, so Copy for Figma draws it too) to a black at 60%: even
+   a white part of the photo comes out at #666, 5.7:1 against the white emblem, which the stage keeps white (its own
+   colours, so a side's or colour set's on the block can't change them) with dark scanlines. Dark while it loads. */
+.t-glitch[data-backdrop] {
+  position: relative;
+  isolation: isolate;
+  background: var(--dark);
+}
+
+.t-glitch:is([data-backdrop], [data-text]) {
+  padding: clamp(56px, 8vw, 120px) var(--gutter);
+}
+
+.t-glitch > :is(.t-glitch-backdrop, .t-glitch-shade) {
+  --photo-shade: 0.6;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+
+.t-glitch > .t-glitch-backdrop {
+  object-fit: cover;
+}
+
+/* How dark is said on the photo too (--photo-shade), for a header over it to measure (HeaderTone): the shade lets the
+   pointer through to the photo, to edit it, so it isn't found under a point. */
+.t-glitch-shade {
+  background: rgb(0 0 0 / var(--photo-shade));
+  pointer-events: none;
+}
+
+.t-glitch[data-backdrop] > .t-glitch-stage {
+  --bg: var(--dark);
+  --emblem-filter: none;
+}
+
+/* With words, a hero: the emblem and a statement in one section, the words below it (closer, the statement smaller
+   and wider than in a Statement, so both fit the first screen) or beside it (below it on narrow screens). Over a photo, white like the emblem, so the shade
+   keeps them at 5.7:1 or more; set on the words themselves, so a side's or colour set's on the block can't change it. */
+.t-glitch[data-text] {
+  align-items: center;
+  gap: clamp(32px, 5vw, 80px);
+}
+
+.t-glitch[data-text] > .t-glitch-stage {
+  flex: none;
+}
+
+.t-glitch[data-text="below"] {
+  flex-direction: column;
+  gap: clamp(20px, 3svh, 40px);
+  text-align: center;
+}
+
+.t-glitch-text {
+  min-width: 0;
+}
+
+.t-glitch-text > .t-statement-text {
+  max-width: 20ch;
+  font-size: calc(var(--scale) * clamp(30px, 3.6vw, 56px));
+}
+
+.t-glitch[data-text="below"] .t-statement-text {
+  max-width: 26ch;
+  margin-inline: auto;
+  font-size: calc(var(--scale) * clamp(26px, 2.8vw, 44px));
+}
+
+.t-glitch-text > .t-button {
+  margin-top: clamp(24px, 3vw, 36px);
+}
+
+.t-glitch[data-backdrop] > .t-glitch-text {
+  --accent: #fff;
+  --accent-text: #fff;
+  color: #fff;
+}
+
+/* The header's height (as for .t-header-space), and the room the switch floating at the bottom of the screen takes:
+   its gap below, the pill, and the line above it (see .t-float-switch), and a little more. */
+.t-site:has(> .t-header) {
+  --header-height: 73px;
+}
+
+.t-site:has(> .t-header[data-layout="big"]) {
+  --header-height: calc(2 * clamp(18px, 2.4vw, 32px) + clamp(22px, 3.6vw, 56px) + 1px);
+}
+
+.t-site:has(> .t-float-switch) {
+  --float-room: calc(max(20px, env(safe-area-inset-bottom)) + 2 * (1.5px + 3px + 7px) + 15px * var(--display-leading) + 16px);
+}
+
+.t-site:has(> .t-float-switch .t-float-lead) {
+  --float-room: calc(max(20px, env(safe-area-inset-bottom)) + 2 * (1.5px + 3px + 7px) + 15px * var(--display-leading) + 6px + 18px + 16px);
+}
+
+/* A hero at the top of the page (with a photo or words) is the first screen: from under the header down to just above
+   the floating switch, so the switch first sits below it, over no part of it. Under a header over it (nothing holding
+   the header's place) the photo runs up behind the header, the header's height more at its top. The emblem is
+   smaller on a short screen, to leave the words room (--hero-words, about four lines of the statement and a button). */
+.t-site > main > .t-glitch:first-child:is([data-backdrop], [data-text]) {
+  --hero-pad: clamp(16px, 3svh, 40px);
+  --hero-room: calc(100svh - var(--header-height, 0px) - var(--float-room, 0px) - 2 * var(--hero-pad));
+  --hero-words: calc(clamp(32px, 5vw, 80px) + 30px + 4 * 1.04 * var(--scale, 1) * clamp(30px, 3.6vw, 56px) + clamp(24px, 3vw, 36px) + 42px);
+  align-items: center;
+  min-height: calc(100svh - var(--header-height, 0px) - var(--float-room, 0px));
+  padding-block: var(--hero-pad);
+}
+
+.t-site:has(> .t-header[data-overlay]):not(:has(> .t-header-space)) > main > .t-glitch:first-child:is([data-backdrop], [data-text]) {
+  min-height: calc(100svh - var(--float-room, 0px));
+  padding-top: calc(var(--header-height, 73px) + var(--hero-pad));
+}
+
+.t-site > main > .t-glitch:first-child:is([data-backdrop], [data-text]) > .t-glitch-stage {
+  width: min(var(--glitch-size), 70vw, max(160px, var(--hero-room)));
+}
+
+/* Below it: its own gap and statement (above). */
+.t-site > main > .t-glitch:first-child[data-text="below"] > .t-glitch-stage {
+  --hero-words: calc(clamp(20px, 3svh, 40px) + 30px + 4 * 1.04 * var(--scale, 1) * clamp(26px, 2.8vw, 44px) + clamp(24px, 3vw, 36px) + 42px);
+  width: min(var(--glitch-size), 70vw, max(120px, var(--hero-room) - var(--hero-words)));
+}
+
+@media (max-width: 899px) {
+  .t-glitch[data-text="beside"] {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .t-glitch[data-text="beside"] .t-statement-text {
+    margin-inline: auto;
+  }
+
+  .t-site > main > .t-glitch:first-child[data-text="beside"] > .t-glitch-stage {
+    width: min(var(--glitch-size), 70vw, max(120px, var(--hero-room) - var(--hero-words)));
+  }
+}
+
+/* An emblem that becomes the header's (EmblemDock): while it shows in the page, the header leaves its own emblem
+   out, from the first paint, closing the gap so the name sits alone; once it's gone up behind the header, the header
+   has room for its emblem again (data-emblem) and the emblem glitches in (or back out), in jumps like the name. */
+.t-site:has(> main .t-glitch[data-dock]) > .t-header:not([data-emblem]) .t-brand-emblem {
+  width: 0;
+  margin-right: -12px;
+  opacity: 0;
+}
+
+.t-site:has(> main .t-glitch[data-dock]) > .t-header[data-layout="big"]:not([data-emblem]) .t-brand-emblem {
+  margin-right: -0.28em;
 }
 
 .t-prose {
@@ -1942,6 +2484,23 @@ a:hover > .t-arrow,
   font-size: 30px;
 }
 
+/* A lead-in over each side's name, such as "by way of": a small italic line, as on the photo gate. */
+.t-footer-lead {
+  display: block;
+  margin-bottom: 0.3em;
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* With no tagline, the pages keep their distance from the name. */
+.t-footer .t-footer-head + ul {
+  margin-top: 16px;
+}
+
 .t-footer-tagline {
   max-width: 30ch;
   margin: 8px 0 18px;
@@ -2041,53 +2600,442 @@ a:hover > .t-arrow,
 
 /* ------------------------------------------------------------------ Header: name in the middle */
 
-.t-header[data-layout="center"] {
+.t-header:is([data-layout="center"], [data-layout="big"]) {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
 }
 
-.t-header[data-layout="center"] .t-header-brand {
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-header-brand {
   grid-row: 1;
   grid-column: 2;
 }
 
 /* The menus span the row behind the name, one at each end. */
-.t-header[data-layout="center"] .t-header-nav {
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-header-nav {
   grid-row: 1;
   grid-column: 1 / -1;
   justify-content: space-between;
   pointer-events: none;
 }
 
-.t-header[data-layout="center"] .t-header-nav > * {
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-header-nav > *:not(.t-menu),
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-menu-group {
   pointer-events: auto;
 }
 
-.t-header[data-layout="center"] .t-menu {
+/* Both sides' menu spans the row too, over the name, so only its two ends take clicks: the name between them
+   still links home. */
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-menu {
   width: 100%;
   justify-content: space-between;
+  pointer-events: none;
 }
 
-.t-header[data-layout="center"] .t-menu-group + .t-menu-group {
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-menu-group + .t-menu-group {
   padding-left: 0;
   border-left: 0;
 }
 
-.t-header[data-layout="center"] .t-header-mobile {
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-header-mobile {
   grid-row: 1;
   grid-column: 3;
   justify-self: end;
 }
 
 /* The side toggle gets a row of its own under the name. */
-.t-header[data-layout="center"][data-toggle] {
+.t-header:is([data-layout="center"], [data-layout="big"])[data-toggle] {
   row-gap: 12px;
 }
 
-.t-header[data-layout="center"] .t-side-toggle {
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-side-toggle {
   grid-row: 2;
   grid-column: 1 / -1;
   justify-self: center;
+}
+
+/* The name big in the middle: the centred layout with the name as the masthead. */
+.t-header[data-layout="big"] {
+  padding-top: clamp(18px, 2.4vw, 32px);
+  padding-bottom: clamp(18px, 2.4vw, 32px);
+}
+
+.t-header[data-layout="big"] .t-brand {
+  gap: 0.28em;
+  font-size: clamp(22px, 3.6vw, 56px);
+}
+
+.t-header[data-layout="big"] .t-brand-name {
+  font-size: 1em;
+}
+
+.t-header[data-layout="big"] .t-brand-emblem {
+  width: 0.86em;
+  height: 0.86em;
+}
+
+@media (max-width: 560px) {
+  .t-header[data-layout="big"] .t-brand-emblem {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ Photo gate */
+
+/* One photo with both sides over it. Pointing at a side (or tabbing to it) fades in its own photo. */
+.t-gate {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 100vh;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--dark);
+  color: #fff;
+}
+
+.t-gate[data-height="tall"] {
+  min-height: 82vh;
+}
+
+.t-gate-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.t-gate-photo[data-side] {
+  z-index: -2;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.t-gate:has(.t-gate-choice[data-side="a"]:is(:hover, :focus-within)) .t-gate-photo[data-side="a"],
+.t-gate:has(.t-gate-choice[data-side="b"]:is(:hover, :focus-within)) .t-gate-photo[data-side="b"] {
+  opacity: 1;
+}
+
+.t-gate-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.25) 45%, rgb(0 0 0 / 0) 70%);
+  pointer-events: none;
+}
+
+.t-gate-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(20px, 6vw, 120px);
+  width: min(100%, 1040px);
+  padding: 0 var(--gutter) clamp(48px, 9vh, 104px);
+  text-align: center;
+}
+
+.t-gate-choice {
+  position: relative;
+}
+
+/* Both names the same size, whatever scale the style gives each side. */
+.t-gate-title {
+  margin: 0;
+  font-size: clamp(30px, 5vw, 80px);
+}
+
+.t-gate[data-size="medium"] .t-gate-title {
+  font-size: clamp(28px, 3vw, 46px);
+}
+
+.t-gate-link {
+  text-decoration: none;
+}
+
+/* Above the link's cover (below), so the editor can still open each name and the lead-in from a click. */
+.t-gate-name,
+.t-gate-lead {
+  position: relative;
+  z-index: 1;
+}
+
+.t-gate-name {
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.16em;
+}
+
+.t-gate-link:hover .t-gate-name,
+.t-gate-link:focus-visible .t-gate-name {
+  text-decoration-line: underline;
+}
+
+.t-gate[data-lowercase] .t-gate-name {
+  text-transform: lowercase;
+}
+
+/* The lead-in, such as "by way of": a quiet italic line over the name, in the same serif. */
+.t-gate-lead {
+  display: block;
+  margin-bottom: 0.35em;
+  font-size: clamp(15px, 1.25vw, 19px);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The whole choice is the link. */
+.t-gate-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.t-gate-tagline {
+  max-width: 30ch;
+  margin: 12px auto 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+/* Each side's pages, in the names' serif (as typed, regular weight), so the choice reads as one piece. */
+.t-gate-pages {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 22px;
+  margin: 20px 0 0;
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+  list-style: none;
+}
+
+.t-gate-pages a {
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.55);
+  text-decoration: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-gate-photo[data-side] {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ Plain landing */
+
+.t-plain {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 48px;
+  min-height: 100vh;
+  padding: clamp(22px, 3vw, 40px) var(--gutter);
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.t-plain-name {
+  align-self: flex-start;
+  text-decoration: none;
+}
+
+.t-plain-main {
+  max-width: 1100px;
+}
+
+.t-plain-line {
+  max-width: 20ch;
+  margin: 0;
+  font-size: clamp(32px, 4.6vw, 72px);
+  line-height: 1.08;
+  white-space: pre-line;
+}
+
+.t-plain-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 44px;
+  margin: clamp(28px, 4vw, 52px) 0 0;
+  padding: 0;
+  font-size: clamp(20px, 2vw, 28px);
+  list-style: none;
+}
+
+.t-plain-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding-bottom: 4px;
+  border-bottom: 1.5px solid currentColor;
+  text-decoration: none;
+}
+
+.t-plain-link .t-arrow {
+  width: 0.8em;
+  height: 0.8em;
+  transition: transform 0.2s ease;
+}
+
+.t-plain-link:hover .t-arrow {
+  transform: translateX(4px);
+}
+
+.t-plain-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 28px;
+  font-size: 14px;
+}
+
+.t-plain-foot a {
+  text-decoration: none;
+}
+
+.t-plain-foot a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.t-plain-social {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.t-plain-note {
+  margin: 0 0 0 auto;
+  opacity: 0.75;
+}
+
+/* ------------------------------------------------------------------ Sailing intro */
+
+/* Over the whole page until it opens onto it. The script draws the swell and sails the emblem; without it the sea
+   fades away on its own after a few seconds. */
+.t-voyage {
+  --voyage-size: clamp(64px, 8vw, 112px);
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.t-voyage:not([data-phase]) {
+  animation: t-voyage-leave 0.6s ease 8.5s forwards;
+}
+
+@keyframes t-voyage-leave {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.t-voyage-sea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.t-voyage-swell {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+}
+
+.t-voyage-boat {
+  position: absolute;
+  width: var(--voyage-size);
+  aspect-ratio: 1;
+  transform: translate(-50%, -78%);
+  perspective: 600px;
+  will-change: transform;
+}
+
+/* A disc of the sea's colour behind the emblem, so the swell doesn't show through its gaps. */
+.t-voyage-coin {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--bg);
+  transform-style: preserve-3d;
+}
+
+.t-voyage-emblem {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: var(--emblem-filter, none);
+}
+
+.t-voyage-dot {
+  display: block;
+  width: 40%;
+  aspect-ratio: 1;
+  margin: 30%;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.t-voyage-prompt {
+  position: absolute;
+  bottom: clamp(24px, 7vh, 64px);
+  left: 50%;
+  padding: 10px 18px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: var(--ui-weight, 500);
+  letter-spacing: var(--ui-tracking, 0);
+  text-transform: var(--ui-case, none);
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition: opacity 0.3s ease;
+}
+
+.t-voyage:is([data-phase="settle"], [data-phase="flip"]) .t-voyage-prompt {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-se-mode="edit"]) .t-voyage {
+    display: none;
+  }
+}
+
+/* In Site Editor: still and in the page while editing, so it can be selected; left out of Copy for Figma, where
+   storyboard frames (Only in Figma copies) can show it instead. */
+:root[data-se-mode="edit"] .t-voyage {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  height: 70vh;
+  min-height: 420px;
+  animation: none;
+  cursor: default;
+}
+
+:root[data-se-mode="capture"] .t-voyage {
+  display: none;
 }
 
 /* ------------------------------------------------------------------ Feature stack */
@@ -2192,8 +3140,11 @@ a:hover > .t-arrow,
   color: #fff;
 }
 
-.t-mosaic[data-pattern="wide-pairs"] .t-mosaic-item:nth-child(3n + 1),
-.t-mosaic[data-pattern="wide"] .t-mosaic-item {
+/* The sides' panels (below) count as tiles. A tile left alone in a row of two, at the end, takes the whole row. */
+.t-mosaic[data-pattern="wide-pairs"] .t-mosaic-list > :nth-child(3n + 1),
+.t-mosaic[data-pattern="wide-pairs"] .t-mosaic-list > :nth-child(3n + 2):last-child,
+.t-mosaic[data-pattern="pairs"] .t-mosaic-list > :nth-child(2n + 1):last-child,
+.t-mosaic[data-pattern="wide"] .t-mosaic-list > * {
   grid-column: 1 / -1;
   aspect-ratio: 16 / 9;
 }
@@ -2243,7 +3194,8 @@ a:hover > .t-arrow,
   font-size: calc(var(--scale) * clamp(20px, 2.2vw, 34px));
 }
 
-.t-mosaic[data-pattern="wide-pairs"] .t-mosaic-item:nth-child(3n + 1) .t-mosaic-title,
+.t-mosaic[data-pattern="wide-pairs"] .t-mosaic-item:is(:nth-child(3n + 1), :nth-child(3n + 2):last-child) .t-mosaic-title,
+.t-mosaic[data-pattern="pairs"] .t-mosaic-item:nth-child(2n + 1):last-child .t-mosaic-title,
 .t-mosaic[data-pattern="wide"] .t-mosaic-title {
   max-width: 26ch;
   font-size: calc(var(--scale) * clamp(28px, 3.8vw, 64px));
@@ -2257,14 +3209,127 @@ a:hover > .t-arrow,
   line-height: 1.45;
 }
 
+/* Each side's panel (the block's "Each side's panel"), a tile among the stories in its side's colours: the lead-in
+   over its name, one link to its home page, then its tagline and its pages. A tile's shape, growing taller when its
+   text needs the room. */
+.t-mosaic-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+  aspect-ratio: 5 / 4;
+  padding: clamp(20px, 3vw, 48px) clamp(20px, 3vw, 48px) clamp(20px, 3vw, 44px);
+  background: var(--bg);
+  color: var(--fg);
+  text-align: right;
+}
+
+.t-mosaic[data-align="left"] .t-mosaic-panel {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.t-mosaic[data-align="center"] .t-mosaic-panel {
+  align-items: center;
+  text-align: center;
+}
+
+.t-mosaic-panel-title {
+  margin: 0;
+  font-size: calc(var(--scale) * clamp(34px, 4.6vw, 76px));
+}
+
+.t-mosaic-panel-title a {
+  color: inherit;
+}
+
+/* Above the link's cover, so the editor can still open the name and the lead-in from a click. */
+.t-mosaic-panel-name,
+.t-mosaic-panel-lead {
+  position: relative;
+  z-index: 1;
+}
+
+.t-mosaic-panel-name {
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.16em;
+}
+
+.t-mosaic-panel:has(.t-stretch:is(:hover, :focus-visible)) .t-mosaic-panel-name {
+  text-decoration-line: underline;
+}
+
+.t-mosaic[data-panel-case="lower"] .t-mosaic-panel-name {
+  text-transform: lowercase;
+}
+
+/* The lead-in, such as "by way of": a quiet italic line over the name, in the same serif, as on the photo gate. */
+.t-mosaic-panel-lead {
+  display: block;
+  margin-bottom: 0.35em;
+  font-size: clamp(15px, 1.25vw, 19px);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.t-mosaic-panel-tagline {
+  max-width: 34ch;
+  margin: 14px 0 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+/* Its pages, over the link's cover so each goes to its own section. */
+.t-mosaic-panel-pages {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 22px;
+  margin: 20px 0 0;
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  list-style: none;
+}
+
+.t-mosaic[data-align="left"] .t-mosaic-panel-pages {
+  justify-content: flex-start;
+}
+
+.t-mosaic[data-align="center"] .t-mosaic-panel-pages {
+  justify-content: center;
+}
+
+.t-mosaic-panel-pages a {
+  padding-bottom: 3px;
+  border-bottom: 1px solid currentColor;
+  color: inherit;
+  text-decoration: none;
+}
+
+.t-mosaic-panel-pages a:hover {
+  border-bottom-width: 2px;
+}
+
 @media (max-width: 720px) {
   .t-mosaic-list {
     grid-template-columns: 1fr;
   }
 
-  /* Every tile portrait on a phone, wide ones included (as specific as the wide rule, and later). */
-  .t-mosaic[data-pattern] .t-mosaic-item:nth-child(n) {
+  /* One column on a phone, every photo tile portrait, wide ones included (as specific as the wide rules, and later);
+     a side's panel, with no photo, keeps the shorter shape of a tile in a row of two. */
+  .t-mosaic[data-pattern] .t-mosaic-list > :nth-child(n):nth-child(n) {
     grid-column: auto;
+    aspect-ratio: 5 / 4;
+  }
+
+  .t-mosaic[data-pattern] .t-mosaic-item:nth-child(n):nth-child(n) {
     aspect-ratio: 4 / 5;
   }
 }
@@ -2929,6 +3994,170 @@ a:hover > .t-arrow,
 
 .t-video-figure {
   margin: 0;
+}
+
+/* ------------------------------------------------------------------ Video as a hero */
+
+/* The first screen (see the hero at the top of the page, with the glitch emblem): the film behind, sized to cover as a
+   16:9 frame and zoomed (--hero-zoom), the poster under it sized the same, both darkened like the emblem's photo (to
+   at least 5.7:1 for white over any frame); the heading, the title in large type and the buttons in the middle, white.
+   The film shows once the player says it's playing (data-shown). Its colours are set on the words and the pause
+   button themselves, so a side's or colour set's on the block can't change them. */
+.t-video-hero {
+  --hero-pad: clamp(24px, 4svh, 48px);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100svh - var(--float-room, 0px));
+  padding: var(--hero-pad) var(--gutter);
+  background: var(--dark);
+  color: #fff;
+  text-align: center;
+}
+
+.t-video-hero > :is(.t-video-hero-media, .t-video-hero-shade) {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.t-video-hero-media {
+  overflow: hidden;
+  container-type: size;
+}
+
+.t-video-hero-media > :is(.t-video-hero-poster, .t-video-hero-loop) {
+  --photo-shade: 0.6;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(max(100cqw, 100cqh * 16 / 9) * var(--hero-zoom, 1));
+  height: calc(max(100cqh, 100cqw * 9 / 16) * var(--hero-zoom, 1));
+  max-width: none;
+  border: 0;
+  transform: translate(-50%, -50%);
+}
+
+.t-video-hero-poster {
+  object-fit: cover;
+}
+
+.t-video-hero-loop {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.2s ease;
+}
+
+.t-video-hero[data-shown] .t-video-hero-loop {
+  opacity: 1;
+}
+
+.t-video-hero-shade {
+  --photo-shade: 0.6;
+  background: rgb(0 0 0 / var(--photo-shade));
+  pointer-events: none;
+}
+
+.t-video-hero > :is(.t-video-hero-body, .t-video-hero-pause) {
+  --accent: #fff;
+  --accent-text: #fff;
+  --on-accent: #000;
+}
+
+.t-video-hero-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.t-video-hero-title {
+  max-width: 20ch;
+  margin: 0;
+  font-size: calc(var(--scale) * clamp(32px, 5vw, 76px));
+}
+
+.t-video-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: clamp(24px, 3vw, 40px);
+}
+
+.t-video-hero-pause {
+  position: absolute;
+  bottom: 16px;
+  left: var(--gutter);
+  padding: 8px 12px;
+  border: 1px solid rgb(255 255 255 / 0.5);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+/* Play: the film with sound, over the page, as large as fits. */
+.t-video-hero-dialog {
+  width: min(100vw - 2 * var(--gutter), (100vh - 120px) * 16 / 9, 1600px);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: #000;
+  color: #fff;
+}
+
+.t-video-hero-dialog::backdrop {
+  background: rgb(0 0 0 / 0.9);
+}
+
+.t-video-hero-dialog > form {
+  margin: 0;
+}
+
+.t-video-hero-close {
+  --accent: #fff;
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid rgb(255 255 255 / 0.5);
+  border-radius: var(--radius);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.t-video-hero-player {
+  aspect-ratio: 16 / 9;
+}
+
+.t-video-hero-player > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* At the top of the page, from under the header down to just above the floating switch; under a header over it, the
+   film runs up behind the header, the header's height more at its top. */
+.t-site > main > .t-video-hero:first-child {
+  min-height: calc(100svh - var(--header-height, 0px) - var(--float-room, 0px));
+}
+
+.t-site:has(> .t-header[data-overlay]):not(:has(> .t-header-space)) > main > .t-video-hero:first-child {
+  min-height: calc(100svh - var(--float-room, 0px));
+  padding-top: calc(var(--header-height, 73px) + var(--hero-pad));
 }
 
 .t-gallery {

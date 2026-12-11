@@ -13,9 +13,10 @@ import {
 } from "react";
 import { blockSummary, pageBlocks } from "../../content.js";
 import { BLOCK_ATTR } from "../../markers.js";
-import { isEditorOrigin, isShellState, type CanvasMessageBody, type CapturePart, type ShellState } from "../../protocol.js";
+import { CANVAS_NAVIGATE, isEditorOrigin, isShellState, type CanvasMessageBody, type CanvasNavigate, type CapturePart, type ShellState } from "../../protocol.js";
 import type { BlockComponents, LayoutProps } from "../../render.js";
-import { isFigmaOnly, normalizeValue, pageField, type RawBlock, type SiteDef } from "../../schema.js";
+import { findPage, isFigmaOnly, normalizeValue, pageField, pageForPath, type RawBlock, type SiteDef } from "../../schema.js";
+import { scrollToSection, sectionTarget } from "../../scroll.js";
 import { Overlay } from "./Overlay.js";
 import { pageToSvg } from "./svg.js";
 
@@ -84,7 +85,22 @@ export function EditorCanvas<D extends SiteDef>({ site, components, layout, edit
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  usePreviewLinks(state?.mode === "preview" && !capturing, post);
+  const path = state ? findPage(site, state.content, state.page)?.path : undefined;
+  const isPage = (address: string) => !!pageForPath(site, state?.content, address);
+  usePreviewLinks(state?.mode === "preview" && !capturing, path, isPage, post);
+
+  // Tells blocks with motion, such as an intro, how the page is being shown: data-se-mode on <html> is "edit",
+  // "preview" or "capture" (none on the live site), so they can stand still to be edited and stay out of captures.
+  const mode = capturing ? "capture" : state?.mode;
+  useLayoutEffect(() => {
+    if (mode) document.documentElement.dataset.seMode = mode;
+  }, [mode]);
+  useLayoutEffect(
+    () => () => {
+      delete document.documentElement.dataset.seMode;
+    },
+    [],
+  );
 
   // A capture's render resolves once the draft is on the page.
   useEffect(() => {
@@ -195,21 +211,73 @@ class BlockBoundary extends Component<{ label: string; resetKey: unknown; childr
   }
 }
 
-/** In preview, links behave, except that leaving the canvas goes through the editor instead. */
-function usePreviewLinks(active: boolean, post: (message: CanvasMessageBody) => void) {
+/**
+ * In preview, links behave, except that leaving the canvas goes through the editor instead. A link to a section of
+ * a page (/boat#films, or #films) scrolls to it: smoothly on this page, as on the site (see scrollToSection), or once
+ * the editor has opened the other page, which opens there (otherwise at its top).
+ */
+function usePreviewLinks(
+  active: boolean,
+  path: string | undefined,
+  isPage: (path: string) => boolean,
+  post: (message: CanvasMessageBody) => void,
+) {
+  // The latest pages, without listening again on every edit.
+  const pages = useRef(isPage);
+  pages.current = isPage;
+  const pending = useRef<{ path: string; id: string; shown: () => void; detail: CanvasNavigate } | null>(null);
+  // Before the newly opened page is painted, so it opens at the section.
+  useLayoutEffect(() => {
+    const target = pending.current;
+    if (!target || target.path !== path) return;
+    pending.current = null;
+    if (target.id) document.getElementById(target.id)?.scrollIntoView();
+    else window.scrollTo(0, target.detail.top ?? 0);
+    target.shown();
+  }, [path]);
   useEffect(() => {
     if (!active) return;
     const onClick = (event: MouseEvent) => {
       const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-      if (!anchor || event.defaultPrevented || anchor.getAttribute("href")?.startsWith("#")) return;
+      if (!anchor || event.defaultPrevented) return;
+      // A section of this page by its id alone (the canvas's own address isn't the page's).
+      const own = anchor.getAttribute("href");
+      if (own?.startsWith("#")) {
+        const here = new URL(window.location.href);
+        if (scrollToSection(sectionTarget(new URL(own, here), here) ?? "", anchor)) event.preventDefault();
+        return;
+      }
       const url = new URL(anchor.href);
       if (url.protocol !== "http:" && url.protocol !== "https:") return;
       event.preventDefault();
       event.stopPropagation();
-      if (url.origin !== window.location.origin) window.open(url.href, "_blank", "noopener,noreferrer");
-      else post({ type: "navigate", path: url.pathname });
+      if (url.origin !== window.location.origin) {
+        window.open(url.href, "_blank", "noopener,noreferrer");
+        return;
+      }
+      const id = url.hash ? decodeURIComponent(url.hash.slice(1)) : "";
+      if (url.pathname === path) {
+        scrollToSection(id, anchor);
+        return;
+      }
+      const go = () => post({ type: "navigate", path: url.pathname });
+      // Not one of the site's pages: the editor says so.
+      if (!pages.current(url.pathname)) {
+        go();
+        return;
+      }
+      // The other page opens at its top, as it would on the site, or at the section.
+      let shown = () => {};
+      const opened = new Promise<void>((resolve) => {
+        shown = resolve;
+      });
+      // A block may play its own transition between the pages, or say where the other page opens; otherwise the
+      // editor just opens it, at its top.
+      const detail: CanvasNavigate = { from: path ?? "", to: url.pathname, go, shown: opened };
+      pending.current = { path: url.pathname, id, shown, detail };
+      if (document.dispatchEvent(new CustomEvent(CANVAS_NAVIGATE, { cancelable: true, detail }))) go();
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [active, post]);
+  }, [active, path, post]);
 }

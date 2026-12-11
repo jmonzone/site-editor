@@ -67,13 +67,25 @@ export const studioEnv = (): EditorEnv => ({ ...readEnv(), github: null });
 // ---------------------------------------------------------------------------
 
 const LOADER = "const m = await import(process.argv[1]); process.stdout.write(JSON.stringify(m.schema ?? m.default));";
-const schemas = new Map<string, { mtime: number; schema: SiteDef }>();
+const schemas = new Map<string, { stamp: string; schema: SiteDef }>();
+
+/**
+ * When a site's schema last changed: its own file, or its copy of the package, whose blocks and fields it's built
+ * from. A reinstall or rebuild makes a new dist folder, so a new block option shows up without touching the site.
+ */
+async function schemaStamp(site: Site, file: string) {
+  const [own, pkg] = await Promise.all([
+    fs.stat(file),
+    fs.stat(path.join(site.dir, "node_modules", "@jmonzone", "site-editor", "dist")).catch(() => null),
+  ]);
+  return `${own.mtimeMs}:${pkg?.ctimeMs ?? 0}`;
+}
 
 export async function loadSchema(site: Site): Promise<SiteDef> {
   const file = path.join(site.dir, SCHEMA_FILE);
-  const { mtimeMs } = await fs.stat(file);
+  const stamp = await schemaStamp(site, file);
   const cached = schemas.get(file);
-  if (cached?.mtime === mtimeMs) return cached.schema;
+  if (cached?.stamp === stamp) return cached.schema;
   const { stdout } = await run(
     process.execPath,
     ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", LOADER, pathToFileURL(file).href],
@@ -81,7 +93,7 @@ export async function loadSchema(site: Site): Promise<SiteDef> {
   );
   const schema = JSON.parse(stdout) as SiteDef;
   if (!schema?.blocks || !schema.pages) throw new Error(`${SCHEMA_FILE} doesn't export a schema made with defineSite.`);
-  schemas.set(file, { mtime: mtimeMs, schema });
+  schemas.set(file, { stamp, schema });
   return schema;
 }
 

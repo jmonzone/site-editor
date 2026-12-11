@@ -9,12 +9,14 @@ import Figure from "./Figure.js";
 import Footer from "./Footer.js";
 import Form from "./Form.js";
 import Gallery from "./Gallery.js";
+import Gate from "./Gate.js";
 import GlitchEmblem from "./GlitchEmblem.js";
 import Header from "./Header.js";
 import Lead from "./Lead.js";
 import Links from "./Links.js";
 import Mosaic from "./Mosaic.js";
 import Note from "./Note.js";
+import Plain from "./Plain.js";
 import SideMosaic from "./SideMosaic.js";
 import Prose from "./Prose.js";
 import Quote from "./Quote.js";
@@ -25,11 +27,15 @@ import Statement from "./Statement.js";
 import Steps from "./Steps.js";
 import Title from "./Title.js";
 import Video from "./Video.js";
+import Voyage from "./Voyage.js";
 
 /** The component for each template block, for a site's block map (spread it, then add the site's own). */
 export const templateComponents: BlockComponents<Schema> = {
   header: Header,
   split: Split,
+  gate: Gate,
+  voyage: Voyage,
+  plain: Plain,
   emblem: Emblem,
   glitch: GlitchEmblem,
   stack: Stack,

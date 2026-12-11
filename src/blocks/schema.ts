@@ -108,6 +108,10 @@ export interface TemplateDefaults {
   /** Fonts from FONTS. `secondHeadings` gives the second side's headings their own; "" (the default) is the same. */
   fonts?: Partial<Record<FontRole, string>>;
   style?: Style;
+  /** For styles that give each side its own type: "a" or "b" gives both sides that side's. Default "", each its own. */
+  sameType?: "" | "a" | "b";
+  /** How one page changes to another: "" loads it, "glitch" glitches it in. Default "". */
+  pageTransition?: "" | "glitch";
   name?: string;
 }
 
@@ -223,6 +227,29 @@ export function templateSite(defaults: TemplateDefaults = {}) {
         help: "The shape of the type and layout, in the theme's fonts and colours. One brand, two moods: heavy capitals on the first side, calm on the second. Two looks: each side its own shape. Classic: spaced serif capitals. Cinema: tight and large. Zine: tracked capitals, headlines on photos. Journal: capitals over bold subheads.",
       },
     ),
+    sameType: f.select(
+      [
+        { value: "", label: "Each side its own" },
+        { value: "a", label: "Both like the first side" },
+        { value: "b", label: "Both like the second side" },
+      ],
+      {
+        label: "Type on both sides",
+        default: defaults.sameType ?? "",
+        help: "For the styles that give each side its own type (One brand, two moods; Two looks): keep that, or give both sides one side's weight, capitals and sizes. Each side keeps its own colours.",
+      },
+    ),
+    pageTransition: f.select(
+      [
+        { value: "", label: "Just load" },
+        { value: "glitch", label: "Glitch" },
+      ],
+      {
+        label: "Changing pages",
+        default: defaults.pageTransition ?? "",
+        help: "Going to another page by any link (the menus, the name, the switch, the footer). Glitch is like the BRIDGE emblem's: red and cyan ghosts pull apart from the type and scan lines cross the page, the pages cross-fade, and the ghosts settle, in under a second, without flashing. Switching between the two sides opens the other where it was last left. With reduced motion the page just changes.",
+      },
+    ),
     emblem: f.optional(f.image({ label: "Emblem", help: "A light mark for dark backgrounds." })),
     sides: f.object({ a: destination("First side"), b: destination("Second side") }, { label: "The two sides" }),
     social: f.list(link, { label: "Social links", itemLabel: "Link", labelField: "label", help: "Shown in the footer." }),
@@ -240,9 +267,11 @@ export const templateBlocks = {
         menu: f.select(
           [
             { value: "sides", label: "A menu for each side" },
+            { value: "pages", label: "Each side's pages, without the names" },
             { value: "section", label: "Switch sides, then this side's pages" },
+            { value: "none", label: "None, just the name" },
           ],
-          { label: "Menu", default: "sides" },
+          { label: "Menu", default: "sides", help: "None leaves the pages to the page itself, such as the photo gate's lists under each side." },
         ),
         toggle: f.select(
           [
@@ -256,14 +285,40 @@ export const templateBlocks = {
             help: "A sliding switch between the two sides, on phones too; flipping it wipes over to the other side's page. On a page of neither side, such as a landing, the knob waits in the middle. It replaces the menu's switch.",
           },
         ),
-        overlay: f.boolean({ label: "Over the next section", help: "Transparent, for a page that opens with a photo." }),
+        floatSwitch: f.boolean({
+          label: "Switch floating at the bottom",
+          help: "The switch between the two sides floats at the bottom centre of the screen, on phones too, instead of sitting in the menu. Not with the side toggle.",
+        }),
+        floatLead: f.text({
+          label: "Line above the floating switch",
+          help: "A short line right above it, e.g. \"by way of\", so it reads as a phrase. Empty for none.",
+        }),
+        overlay: f.boolean({ label: "Over the next section", help: "Transparent, for a page that opens with a photo. Each part of it turns white or black, whichever reads better on the photo under it." }),
+        sticky: f.boolean({
+          label: "Stays at the top",
+          help: "The header stays at the top of the screen as the page scrolls. Over the next section, it's clear at the top and takes its colours (a background) once the page moves.",
+        }),
+        clearTop: f.boolean({
+          label: "Clear until the page scrolls",
+          help: "With the header staying at the top: clear at the top of the page, its text black or white from what's under it, and its own colours (a background) once the page scrolls. Like a header over the next section, without covering it.",
+        }),
+        menuLater: f.boolean({
+          label: "Menu once past the first section",
+          help: "The menu waits until the page scrolls past its first section, such as a photo gate that lists the pages itself, then fades in. With the header staying at the top.",
+        }),
         layout: f.select(
           [
             { value: "left", label: "Name on the left" },
             { value: "center", label: "Name in the middle" },
+            { value: "big", label: "Name big in the middle" },
           ],
-          { label: "Layout", default: "left", help: "In the middle, the menus sit either side of the name." },
+          { label: "Layout", default: "left", help: "In the middle, the menus sit either side of the name. Big makes the name the masthead, for a page that opens with a photo." },
         ),
+        line: f.boolean({ label: "Line underneath", default: true, help: "A thin line along the bottom of the header. Off for a header with nothing under it, such as one over a photo." }),
+        dark: f.boolean({
+          label: "In the dark colours",
+          help: "The header's background and the floating switch take the dark colours of its colour set (the page's, unless it picks one), like the footer: e.g. blue with white.",
+        }),
       },
     }),
     stack: block({
@@ -316,6 +371,12 @@ export const templateBlocks = {
           }),
           { label: "Stories", itemLabel: "Story", labelField: "title" },
         ),
+        panels: f.boolean({
+          label: "Each side's panel",
+          help: "A panel for each side among the stories, each beside a story in a row of two: the first side's on the left near the top, the second's on the right further down. In that side's colours, its name, tagline and pages from Site settings (The two sides), linking to its home page. They count as tiles, so the pattern runs on through them.",
+        }),
+        panelLead: f.text({ label: "Panels' lead-in", help: "A short line above each side's name in its panel, e.g. \"by way of\". Empty for none." }),
+        panelLowercase: f.boolean({ label: "Panels' names in lowercase", help: "Shows the names from Site settings in lowercase in the panels, e.g. boat for BOAT." }),
       },
     }),
     sideMosaic: block({
@@ -417,6 +478,70 @@ export const templateBlocks = {
           label: "Both titles the same size",
           help: "Some styles set each side's type at its own size (One brand, two moods makes the first side's bigger).",
         }),
+      },
+    }),
+    gate: block({
+      label: "Photo gate",
+      description: "One full-screen photo with both sides over it as the choice; pointing at a side shows its own photo.",
+      fields: {
+        image: f.image({ label: "Photo", help: "One photo for both sides, shown until someone points at a side." }),
+        focus: f.select(
+          [
+            { value: "top", label: "Top" },
+            { value: "upper", label: "Upper third" },
+            { value: "center", label: "Centre" },
+            { value: "lower", label: "Lower third" },
+            { value: "bottom", label: "Bottom" },
+          ],
+          { label: "Photo focus", default: "center", help: "The part of the photo to keep when a narrow screen crops it." },
+        ),
+        height: f.select(
+          [
+            { value: "screen", label: "Full screen" },
+            { value: "tall", label: "Tall" },
+          ],
+          { label: "Height", default: "screen" },
+        ),
+        swap: f.boolean({
+          label: "Each side's photo on hover",
+          default: true,
+          help: "Pointing at a side fades in its photo from Site settings (The two sides).",
+        }),
+        lead: f.text({
+          label: "Lead-in",
+          help: "A short line above each side's name, e.g. \"by way of\", so a header with the full name above doesn't just repeat it. Empty for none.",
+        }),
+        lowercase: f.boolean({ label: "Names in lowercase", help: "Shows the names from Site settings in lowercase here, e.g. boat for BOAT." }),
+        titleSize: f.select(
+          [
+            { value: "large", label: "Large" },
+            { value: "medium", label: "Medium" },
+          ],
+          { label: "Name size", default: "large", help: "Medium lets a big name in the header lead." },
+        ),
+        showTaglines: f.boolean({ label: "Each side's tagline", default: true, help: "The line under each name, from Site settings (The two sides)." }),
+        showLinks: f.boolean({ label: "List each side's pages", help: "Under each name, e.g. with the header's menu set to None." }),
+      },
+    }),
+    voyage: block({
+      label: "Sailing intro",
+      description: "A full-screen intro: the emblem rides the swell, then settles, flips like a coin and opens onto the page.",
+      fields: {
+        side,
+        colors,
+        prompt: f.optional(f.text({ label: "Prompt", default: "Click or scroll", help: "Under the sea; it also starts the flip." })),
+        oncePerVisit: f.boolean({ label: "Only once per visit", help: "Pages opened later in the same visit skip it." }),
+      },
+    }),
+    plain: block({
+      label: "Plain landing",
+      description: "The whole first screen in type: the name, one line, a link to each side, the email.",
+      fields: {
+        side,
+        colors,
+        line: f.textarea({ label: "Line", default: "One sentence on who you are and where you work." }),
+        contact: f.optional(link),
+        showSocial: f.boolean({ label: "Social links", default: true, help: "From Site settings, beside the email." }),
       },
     }),
     emblem: block({
@@ -547,6 +672,12 @@ export const templateBlocks = {
             help: "Leave empty for the site's emblem. A light, one-colour mark on a transparent background works best: like the emblem, it turns dark on light colours.",
           }),
         ),
+        background: f.optional(
+          f.image({
+            label: "Background photo",
+            help: "Fills the block behind the emblem, darkened so the emblem shows white over it whatever the colours. Best a dark photo with little detail behind the middle. Decorative: screen readers skip it.",
+          }),
+        ),
         size: f.select(
           [
             { value: "small", label: "Small (200px)" },
@@ -556,8 +687,24 @@ export const templateBlocks = {
           {
             label: "Size",
             default: "medium",
-            help: "It tilts in 3D toward the cursor, spins when dragged, glitches when clicked or tapped and now and then on its own. Still when motion is reduced.",
+            help: "It tilts in 3D toward the cursor, spins when dragged, glitches when clicked or tapped or the cursor moves fast, and settles back to the plain emblem when left alone. Still when motion is reduced.",
           },
+        ),
+        dock: f.boolean({
+          label: "Becomes the header's emblem",
+          help: "While it shows on screen, the header leaves its emblem out; once it's scrolled away up behind the header, the header's emblem glitches in, and back out when it's scrolled back into view. With the site's emblem (no image of its own), on a page whose header stays at the top. Phones show no emblem in the header.",
+        }),
+        eyebrow: f.optional(f.text({ label: "Eyebrow" })),
+        text: f.optional(
+          f.textarea({ label: "Statement", help: "A sentence about who you are and what you make. With words (an eyebrow, a statement or a button), the emblem and they make one hero section." }),
+        ),
+        button: f.optional(link),
+        layout: f.select(
+          [
+            { value: "below", label: "Text below the emblem" },
+            { value: "beside", label: "Text beside the emblem" },
+          ],
+          { label: "Text", default: "below", help: "Once there's an eyebrow, statement or button. Beside it goes below it on narrow screens." },
         ),
       },
     }),
@@ -692,6 +839,24 @@ export const templateBlocks = {
           ],
           { label: "Width", default: "wide" },
         ),
+        hero: f.boolean({
+          label: "As a hero",
+          help: "Fills the first screen: the film plays muted and looping behind the heading and the caption (in large type), darkened, with Play (the film with sound, over the page) and the link beside it. Its poster shows until the film is playing, and in its place with reduced motion, while editing and in Copy for Figma. A button pauses the film behind.",
+        }),
+        poster: f.optional(
+          f.image({
+            label: "Poster",
+            help: "As a hero: a still of the film for behind the heading until it plays. Best a frame from the film at its size, so it carries on into it. Leave empty for YouTube's own. Decorative: screen readers skip it.",
+          }),
+        ),
+        zoom: f.select(
+          [
+            { value: "1", label: "Whole frame" },
+            { value: "1.25", label: "125%" },
+            { value: "1.5", label: "150%" },
+          ],
+          { label: "Zoom behind the heading", default: "1", help: "As a hero: closer in, for a film framed in black or with bars, so it fills the screen without them. The poster is zoomed the same." },
+        ),
       },
     }),
     note: block({
@@ -748,6 +913,8 @@ export const templateBlocks = {
             help: "One band in the dark colour, or a half per side in that side's colours, like the split hero. The bar holds the name, social links and note; without it they go in the halves.",
           },
         ),
+        lead: f.text({ label: "Lead-in", help: "A short line over each side's name, e.g. \"by way of\", as on the photo gate. Empty for none." }),
+        showTaglines: f.boolean({ label: "Each side's tagline", default: true, help: "The line under each side's name, from Site settings (The two sides)." }),
         wordmark: f.boolean({ label: "Giant name at the bottom" }),
       },
     }),

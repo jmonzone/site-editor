@@ -57,6 +57,21 @@ export function isEditorOrigin(origin: string, own: string, allowed: readonly st
 export type CapturePart = "page" | "figma";
 
 /**
+ * Fired on the canvas's document, cancelable, when a link in Preview opens another page, which the editor does
+ * without loading it. A block with a transition of its own between pages (such as the glitch between the sides)
+ * cancels it and calls `go` inside its transition, then waits for `shown`, when the other page is on the canvas.
+ */
+export const CANVAS_NAVIGATE = "se:navigate";
+export interface CanvasNavigate {
+  from: string;
+  to: string;
+  go: () => void;
+  shown: Promise<void>;
+  /** Where the other page opens, unless the link is to a section: its top, or a listener can set it (such as where it was last left). */
+  top?: number;
+}
+
+/**
  * What the canvas exposes at `/edit/canvas?capture`, for the headless browser that captures pages for Figma:
  * render a draft exactly as the live site would (or the page's Figma-only blocks), then hand back the page as SVG.
  */

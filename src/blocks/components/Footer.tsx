@@ -5,7 +5,8 @@ import FitText from "../FitText.js";
 import { Brand, sideAttr } from "../ui.js";
 
 /**
- * The site's footer: the name, each side's pages, social links and a note. As one band in the dark colour, or as a
+ * The site's footer: the name, each side's name (with a lead-in over it, such as "by way of", and its tagline) and
+ * pages, social links and a note. As one band in the dark colour, or as a
  * half per side in that side's colours (like the split hero), with the name, social links and note in a bar under
  * the halves or inside them.
  */
@@ -19,10 +20,19 @@ export default function Footer({ data, site }: Props<"footer">) {
     const { label, tagline, href, links } = site.sides[side];
     return (
       <nav key={side} className="t-footer-col" data-type={side} aria-label={label}>
-        <a className="t-footer-head" href={href} {...field(`site:sides.${side}.label`)}>
-          {label}
-        </a>
-        {tagline && (
+        {data.lead ? (
+          <a className="t-footer-head" href={href}>
+            <span className="t-footer-lead" {...field("lead")}>
+              {data.lead}
+            </span>{" "}
+            <span {...field(`site:sides.${side}.label`)}>{label}</span>
+          </a>
+        ) : (
+          <a className="t-footer-head" href={href} {...field(`site:sides.${side}.label`)}>
+            {label}
+          </a>
+        )}
+        {data.showTaglines && tagline && (
           <p className="t-footer-tagline" {...field(`site:sides.${side}.tagline`)}>
             {tagline}
           </p>

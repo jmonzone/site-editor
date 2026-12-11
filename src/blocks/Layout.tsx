@@ -1,5 +1,7 @@
 import { themeStyle, type Swatch } from "../theme.js";
 import type { LayoutProps } from "../render.js";
+import PageGlitch from "./components/PageGlitch.js";
+import SectionLinks from "./components/SectionLinks.js";
 import type { Schema } from "./schema.js";
 
 interface ColorSet {
@@ -33,7 +35,7 @@ export function colorSetCss(sets: readonly ColorSet[]): string {
 
 /**
  * Wraps every page. Three settings mix and match: the theme's fonts and colour sets (as CSS variables from
- * themeStyle), the style (data-look: the shape of type and layout), and each page's blocks. A page takes its colour
+ * themeStyle), the style (data-look: the shape of type and layout; data-same-type: both sides in one side's type), and each page's blocks. A page takes its colour
  * set from its settings (`page.colors`) and its side from its header (see .t-site:has(.t-header[data-side]) in
  * blocks.css); any section can pick a side and a colour set of its own. The page route puts header blocks before
  * <main> and footers after it, so they stay landmarks.
@@ -41,11 +43,13 @@ export function colorSetCss(sets: readonly ColorSet[]): string {
 export default function SiteLayout({ site, page, children }: LayoutProps<Schema>) {
   const theme = themeStyle({ fonts: site.fonts });
   return (
-    <div className="t-site" data-look={site.look} data-colors={page?.colors || undefined} style={theme.vars as React.CSSProperties}>
+    <div className="t-site" data-look={site.look} data-same-type={site.sameType || undefined} data-colors={page?.colors || undefined} style={theme.vars as React.CSSProperties}>
       {theme.fontHrefs.map((href) => (
         <link key={href} rel="stylesheet" href={href} precedence="default" />
       ))}
       <style dangerouslySetInnerHTML={{ __html: colorSetCss(site.colorSets) }} />
+      <SectionLinks />
+      {site.pageTransition === "glitch" && <PageGlitch sides={[site.sides.a.href, site.sides.b.href]} />}
       {children}
     </div>
   );

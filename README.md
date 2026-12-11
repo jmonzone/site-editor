@@ -57,6 +57,10 @@ import "@jmonzone/site-editor/blocks.css";
 **Fonts:** headings, text and labels, plus an optional font for the second side's headings ("Same as headings" by
 default), for a second side with a look of its own.
 
+**Type on both sides:** the styles One brand, two moods and Two looks give each side its own weight, capitals and
+sizes. Site settings' "Type on both sides" keeps that ("Each side its own", the default) or gives both sides the
+first or second side's (`templateSite({ sameType: "a" | "b" })`). Each side keeps its own colours.
+
 **Colour sets:** Site settings hold a list of named colour sets, each with its own palette and a colour for each
 role. A page uses the first set unless its own Colours (at the top of its panel, with nothing selected) picks
 another, and any section, the header included, can pick its own (for a page that mixes them).
@@ -65,14 +69,72 @@ another, and any section, the header included, can pick its own (for a page that
 starts from the schema's defaults. Before page fields, a header's Colours set the whole page's: move it to the
 page's `settings.colors` when upgrading, or it colours only the header.
 
+**Links in Preview:** links work as on the site. A block can play its own transition as Preview opens another page,
+or say where that page opens (`CANVAS_NAVIGATE` and its `top`, as the glitch between the sides does). One to another
+page opens it in the editor, at its top unless a block said otherwise; one to a section (`/boat#films`) scrolls to it, smoothly on this page as on the site, or once the other page is open. Links to other sites open in
+a new tab.
+
+**Motion in the editor:** the canvas marks `<html>` with `data-se-mode` ("edit", "preview" or "capture"; none on
+the live site). The sailing intro uses it to stand still in the page while editing, play again in Preview and stay
+out of Copy for Figma; attach storyboard frames with "Only in Figma copies" to show it there.
+
 **Side toggle:** a header can show a sliding switch between the two sides (Side toggle, in its panel), next to the
 name and on phones too. Flipping it slides the knob, then the other side's page wipes in from the knob in its own
 colours (a view transition; a plain page load where that's unsupported or motion is reduced). "At neither side" puts
 the knob in the middle, for a landing. It replaces the pill switch of the "Switch sides" menu.
 
-Blocks: header, split, emblem door, feature stack, mosaic, mosaic by side (a half per side under a split hero, with rows across both), lead story, showcase, cover story, cards (also as a list with no photos, like an archive, or as big names with one photo beside them), statement, page
-title, photo, video (with an optional heading and a link beside it, such as the channel), gallery, text, quote, facts, steps, big links, call to action, inquiry form, glitch emblem (the emblem in 3D: it tilts toward the cursor, spins when dragged, and glitches in red and cyan on a click or tap, on fast moves and now and then on its own; still with reduced motion and in Copy for Figma), mockup note (a magenta FPO tag saying where motion, 3D or interaction would go) and footer (one band, or a
-half per side with or without a bar under it).
+**Switch floating at the bottom:** with the header's "Switch floating at the bottom" on, the BOAT | BRIDGE pill leaves
+the menu and floats at the bottom centre of the screen, on phones too, in the page side's colours with a shadow. The
+footer gets room underneath so it's never covered. Copy for Figma shows it at the bottom of the first screen. A line
+above it ("Line above the floating switch", such as "by way of") sits right over the pill as plain text, with no card
+behind it, inverting whatever is under it as the page scrolls, a playing film included: white on black, black on white,
+other colours as their opposites (in a Figma copy, which can't blend, it's in the side's text colour).
+
+**Line under the header:** the header's "Line underneath" (on unless turned off) draws a thin line along its bottom;
+turn it off for a header with nothing under it, such as one over a photo.
+
+**Links to a section:** a link to a section of the page it's on (`/boat#films` on /boat, or `#films`) scrolls there
+smoothly instead of jumping, landing just under a header that stays at the top; one to the page itself scrolls up to
+its top. A Menu it was in closes, focus moves to the section (so the keyboard and screen readers carry on from there),
+and the address shows the section, so Back returns. With reduced motion it jumps. A link to a section of another page
+opens that page at the section.
+
+**Changing pages:** the Site setting "Changing pages" set to Glitch makes any link to another of the site's pages
+(the menus, the name, the switch, the footer, a page's own links) glitch like the BRIDGE emblem: red and cyan ghosts
+pull apart from the type and scan lines cross the page, the pages cross-fade (a view transition, where the browser has
+them), and the other page's ghosts wobble back into place, in under a second. The offsets ease, so nothing flashes.
+The other page opens at its top, or at the section a link points to; switching between the two sides opens the other
+where the visitor last left it (its top the first time). Links to files, such as a PDF, just open. It plays in the
+editor's Preview too. With reduced motion the page just changes, still opening where it was left.
+
+**Header links or Menu button:** a header shows its links while they fit beside the name, and its Menu button once
+they would run into the name or past the edge, at whatever width that is for its name, layout and links (checked
+again as the window changes size, a font arrives, the name shrinks at the top, or the wording changes). Before the
+page's script has run, narrow screens (960px and under) get the Menu button.
+
+**Header staying at the top:** with the header's "Stays at the top" on, it stays at the top of the screen as the page
+scrolls. Over the next section it's clear at the top, and once the page moves it takes its own colours: a background,
+its text colour in place of the white or black from the photo, and its line unless that's off. With the name big in
+the middle, the name shrinks to a slim bar (over no photo, a space holds the header's full height so the page doesn't
+move as it shrinks). Links to a section land just under it. "Clear until the page scrolls" does the same for a header
+over no photo: clear at the top with its text black or white from the page under it, its colours once the page
+scrolls, and its place held so it covers nothing. Back at the top it's clear and full size again. Pick its colours
+with the header's colour set. With "Menu once past the first section" on, the menu waits until the page has scrolled
+past its first section (such as a photo gate that lists the pages itself), then fades in; the menu "Each side's pages,
+without the names" puts the first side's pages at one end and the second's at the other with the name in the middle.
+"In the dark colours" gives the header's background and the floating switch the dark colours of its colour set (the
+page's unless it picks one), like the footer.
+
+**Header over a photo:** each part of a header set "Over the next section" (the name, each menu, the Menu button) gets
+white or black text, whichever reads better on the photo right under it. The browser reads the photo once it loads, so
+it's white until then (and for a photo from another site that doesn't allow reading it); it's measured again when the
+window or header changes size, when a photo fades in or out (such as a side's photo on the photo gate), when the page
+under it changes (another page, or sections edited) and once a page transition such as the glitch between the sides is
+over. Copy for Figma waits for photos, so copies get the same colours.
+
+Blocks: header (name on the left, in the middle, or big in the middle as a masthead), split, photo gate (one full-screen photo with both sides over it as the choice; pointing at a side fades in its own photo; a lead-in such as "by way of" over lowercase names makes the choice a phrase, under a header with the full name and no menu), sailing intro (the emblem rides the swell over the page until a click, scroll or eight seconds, then settles, flips like a coin and opens onto the page), plain landing (the name, one line, a link to each side and the email), emblem door, feature stack, mosaic (with a panel for each side among the stories if wanted: "by way of BOAT" on the left of a row of two near the top and "by way of BRIDGE" on the right of one further down, each in its side's colours with its tagline and pages, linking to its home page; they count as tiles, so the pattern runs on through them, and a tile left alone in a row of two at the end takes the whole row), mosaic by side (a half per side under a split hero, with rows across both), lead story, showcase, cover story, cards (also as a list with no photos, like an archive, or as big names with one photo beside them), statement, page
+title, photo, video (with an optional heading and a link beside it, such as the channel; or as a hero, filling the first screen with the film playing muted and looping behind its heading and caption, darkened, once the player says it's playing, over a poster that's zoomed the same (to crop a black frame) and shows alone with reduced motion, data saving, while editing and in Copy for Figma; Play opens the film with sound in a dialog, and a button pauses the film behind), gallery, text, quote, facts, steps, big links, call to action, inquiry form, glitch emblem (the emblem in 3D: it tilts toward the cursor, spins when dragged, and glitches in red and cyan on a click or tap and on fast moves, and settles back to the plain emblem when left alone; still with reduced motion and in Copy for Figma; optionally over a background photo, darkened, the emblem white over it, and with words of its own, an eyebrow, a statement and a button, below or beside it, to make one hero section; and it can become the header's emblem, which the header leaves out while it shows in the page and glitches in, sliding from the left, once it's scrolled away behind the header, and back out when it's back in view), mockup note (a magenta FPO tag saying where motion, 3D or interaction would go) and footer (one band, or a
+half per side with or without a bar under it; a lead-in such as "by way of" can go over each side's name, and the taglines can be left out).
 A demo site can show every block in every style; client sites spread the same blocks into their schemas.
 
 ## Pages

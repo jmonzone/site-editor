@@ -793,6 +793,9 @@ export function EditorShell({
             className="se-frame"
             src={frameSrc}
             title={`${site.name}, as it will look`}
+            // Passed on to players on the page (YouTube, Vimeo), which can't play, go full screen or play protected
+            // films without them inside this frame.
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
             style={{ width: DEVICES.find((entry) => entry.value === device)!.width }}
           />
           {notice && (
