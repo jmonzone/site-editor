@@ -33,7 +33,7 @@ const vimeo = { provider: "vimeo", id: "261678396" } as const;
 describe("a film as a hero", () => {
   it("is a player as before unless it's asked to be a hero", () => {
     const { data, html } = render(film);
-    expect(data).toMatchObject({ hero: false, zoom: "1" });
+    expect(data).toMatchObject({ hero: false, zoom: "1", pause: true });
     expect(html).toContain('<section class="t-video"');
     expect(html).not.toContain("t-video-hero");
   });
@@ -82,6 +82,13 @@ describe("a film as a hero", () => {
     expect(saysPlaying("youtube", null)).toBe(false);
     expect(saysPlaying("vimeo", { event: "play" })).toBe(true);
     expect(saysPlaying("vimeo", JSON.stringify({ event: "ready" }))).toBe(false);
+  });
+
+  it("has a button to stop the film behind unless it's turned off", () => {
+    const hero = readFileSync(new URL("../src/blocks/components/VideoHero.tsx", import.meta.url), "utf8");
+    expect(hero).toContain("{pause && shown && (");
+    const video = readFileSync(new URL("../src/blocks/components/Video.tsx", import.meta.url), "utf8");
+    expect(video).toContain("pause={data.pause}");
   });
 
   it("pauses and plays the film behind from the page", () => {

@@ -53,6 +53,8 @@ interface Props {
   more: { label: string; href: string } | null;
   poster: ImageValue | null | undefined;
   zoom: string;
+  /** Whether there's a button to stop the film behind. */
+  pause: boolean;
   side: Parameters<typeof sideAttr>[0];
   colors: Parameters<typeof sideAttr>[1];
 }
@@ -61,10 +63,10 @@ interface Props {
  * The film as a hero: the first screen, the film playing muted and looping behind its heading and title, darkened,
  * with Play (the film with sound, in a dialog over the page) and the link beside it. The poster shows first and stays
  * until the player says the film is playing (so a blocked autoplay shows no player), and in its place with reduced
- * motion, with data saving on, while editing and in Copy for Figma. Pause stops the film behind (WCAG 2.2.2); it
- * pauses on its own while off screen. Zoomed in (`zoom`), a film framed in black fills the screen without its frame.
+ * motion, with data saving on, while editing and in Copy for Figma. A pause button (unless it's turned off: `pause`)
+ * stops the film behind (WCAG 2.2.2); it pauses on its own while off screen. Zoomed in (`zoom`), a film framed in black fills the screen without its frame.
  */
-export default function VideoHero({ id, video, title, heading, caption, more, poster, zoom, side, colors }: Props) {
+export default function VideoHero({ id, video, title, heading, caption, more, poster, zoom, pause, side, colors }: Props) {
   const block = useRef<HTMLElement>(null);
   const loop = useRef<HTMLIFrameElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -201,7 +203,7 @@ export default function VideoHero({ id, video, title, heading, caption, more, po
           )}
         </div>
       </div>
-      {shown && (
+      {pause && shown && (
         <button type="button" className="t-video-hero-pause" aria-pressed={paused} onClick={() => setPaused((now) => !now)}>
           {paused ? "Play background film" : "Pause background film"}
         </button>

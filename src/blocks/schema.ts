@@ -841,7 +841,7 @@ export const templateBlocks = {
         ),
         hero: f.boolean({
           label: "As a hero",
-          help: "Fills the first screen: the film plays muted and looping behind the heading and the caption (in large type), darkened, with Play (the film with sound, over the page) and the link beside it. Its poster shows until the film is playing, and in its place with reduced motion, while editing and in Copy for Figma. A button pauses the film behind.",
+          help: "Fills the first screen: the film plays muted and looping behind the heading and the caption (in large type), darkened, with Play (the film with sound, over the page) and the link beside it. Its poster shows until the film is playing, and in its place with reduced motion, while editing and in Copy for Figma. A button pauses the film behind, unless it's turned off (Pause button).",
         }),
         poster: f.optional(
           f.image({
@@ -857,6 +857,11 @@ export const templateBlocks = {
           ],
           { label: "Zoom behind the heading", default: "1", help: "As a hero: closer in, for a film framed in black or with bars, so it fills the screen without them. The poster is zoomed the same." },
         ),
+        pause: f.boolean({
+          label: "Pause button",
+          default: true,
+          help: "As a hero: a button that stops the film behind, once it's playing. Without it the film behind can't be stopped on the page, which fails WCAG 2.2.2 (Pause, Stop, Hide) for a film that moves for more than five seconds.",
+        }),
       },
     }),
     note: block({
