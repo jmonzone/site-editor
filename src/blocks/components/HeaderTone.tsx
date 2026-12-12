@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 
 /** The parts of a header over a photo that each take their own text colour. */
-const PARTS = ".t-header-brand, .t-header-nav .t-menu-group, .t-switch, .t-header-nav > .t-menu-pages, .t-side-toggle, .t-header-mobile > summary";
+const PARTS = ".t-header-brand, .t-header-drop-button, .t-header-nav .t-menu-group, .t-switch, .t-header-nav > .t-menu-pages, .t-side-toggle, .t-header-mobile > summary";
 /** Points measured across each part. */
 const GRID = { x: 6, y: 3 };
 /** The width photos are measured at: enough for the light and dark of an area, cheap to read. */

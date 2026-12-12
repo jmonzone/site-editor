@@ -47,6 +47,18 @@ const link = f.object({
   href: f.url({ label: "Link" }),
 });
 
+/** One of the name-with-callouts block's links, at a corner, with a line pointing from it to the name. */
+const callout = (corner: string, label: string) =>
+  f.optional(
+    f.object(
+      {
+        label: f.text({ label: "Label", default: label }),
+        href: f.url({ label: "Link" }),
+      },
+      { label: corner },
+    ),
+  );
+
 const credits = f.list(
   f.object({ role: f.text({ label: "Role", default: "Text" }), name: f.text({ label: "Name", default: "Name" }) }),
   { label: "Credits", itemLabel: "Credit", labelField: "role", help: "Who made it: Text, Photos, Film…" },
@@ -269,9 +281,15 @@ export const templateBlocks = {
             { value: "sides", label: "A menu for each side" },
             { value: "pages", label: "Each side's pages, without the names" },
             { value: "section", label: "Switch sides, then this side's pages" },
+            { value: "drop", label: "A drop-down from an arrow by the name" },
+            { value: "dropName", label: "A drop-down from the name itself" },
             { value: "none", label: "None, just the name" },
           ],
-          { label: "Menu", default: "sides", help: "None leaves the pages to the page itself, such as the photo gate's lists under each side." },
+          {
+            label: "Menu",
+            default: "sides",
+            help: "A drop-down: the name still links to the home page, and an arrow beside it opens a card with both sides' pages in two columns, each under the side's name (with the line above the switch, e.g. \"by way of\", small over it) linking to that side's home page. On phones too, in place of the Menu button. From the name itself: pressing the name (a small arrow after it) opens the same card, and the name no longer links to the home page, so it suits a landing that is the home page. None leaves the pages to the page itself, such as the photo gate's lists under each side.",
+          },
         ),
         toggle: f.select(
           [
@@ -287,11 +305,11 @@ export const templateBlocks = {
         ),
         floatSwitch: f.boolean({
           label: "Switch floating at the bottom",
-          help: "The switch between the two sides floats at the bottom centre of the screen, on phones too, instead of sitting in the menu. Not with the side toggle.",
+          help: "The switch between the two sides floats at the bottom centre of the screen, on phones too, instead of sitting in the menu. Not with the side toggle, or with the drop-down menu (it holds both sides).",
         }),
         floatLead: f.text({
-          label: "Line above the floating switch",
-          help: "A short line right above it, e.g. \"by way of\", so it reads as a phrase. Empty for none.",
+          label: "Line above the switch",
+          help: "A short line right above the floating switch, or over each side's name in the drop-down menu, e.g. \"by way of\", so it reads as a phrase. Empty for none.",
         }),
         overlay: f.boolean({ label: "Over the next section", help: "Transparent, for a page that opens with a photo. Each part of it turns white or black, whichever reads better on the photo under it." }),
         sticky: f.boolean({
@@ -460,6 +478,88 @@ export const templateBlocks = {
         more: f.optional(link),
       },
     }),
+    marketplace: block({
+      label: "Marketplace",
+      labelField: "heading",
+      description:
+        "Limited drops: closed between them (a photo, or none for a plain version, the next drop's date with a countdown, an email sign-up and an early-access password), or each drop with its products.",
+      fields: {
+        side,
+        colors,
+        heading: f.text({ label: "Heading", default: "Marketplace" }),
+        status: f.select(
+          [
+            { value: "closed", label: "Closed: between drops" },
+            { value: "open", label: "Open: the drops" },
+          ],
+          { label: "Status", default: "closed", help: "Flip it when a drop goes out, and back when it's over." },
+        ),
+        photo: f.optional(
+          f.image({
+            label: "Photo (closed)",
+            help: "Behind or beside the words, as the layout says. Remove it for a plain version in the page's colours, a section rather than a whole screen.",
+          }),
+        ),
+        layout: f.select(
+          [
+            { value: "screen", label: "Across the screen, the words over it" },
+            { value: "framed", label: "In a frame, the words over it" },
+            { value: "beside", label: "Beside the words, filling half" },
+          ],
+          { label: "Photo layout (closed)", default: "screen", help: "Under the words, the photo is darkened so the white type reads over any photo." },
+        ),
+        message: f.text({ label: "Message (closed)", default: "We'll be back soon." }),
+        nextDrop: f.optional(
+          f.text({
+            label: "Next drop (closed)",
+            placeholder: "2027-01-15 12:00",
+            help: "The date and time it opens in New York, as 2027-01-15 12:00: shown as \"Fri, Jan 15 · 12:00 PM ET\", with a countdown to it (which can be paused).",
+          }),
+        ),
+        signup: f.optional(
+          f.text({ label: "Email sign-up (closed)", default: "Subscribe for first access to our next drop.", help: "The line over the email field. Not connected to a mailing list yet." }),
+        ),
+        password: f.boolean({
+          label: "Early-access password (closed)",
+          default: true,
+          help: "An \"Enter password\" button opening a password field, for people let in before a drop opens. Not connected yet.",
+        }),
+        intro: f.optional(f.textarea({ label: "Intro (open)", help: "A line under the heading." })),
+        look: f.select(
+          [
+            { value: "store", label: "Store: each drop's photo beside a grid of its products" },
+            { value: "artist", label: "Artist page: each drop's photo across the screen, its name over it, in lowercase" },
+          ],
+          { label: "Look (open)", default: "store" },
+        ),
+        drops: f.list(
+          f.object({
+            title: f.text({ label: "Drop", default: "Drop name" }),
+            line: f.optional(f.text({ label: "What it's released with", placeholder: "Released with the film, made with Steady" })),
+            image: f.image({ label: "Campaign photo" }),
+            link: f.optional(link),
+            products: f.list(
+              f.object({
+                image: f.image({ label: "Photo" }),
+                back: f.optional(f.image({ label: "Second photo", help: "Shown when pointed at, such as the back of a tee." })),
+                name: f.text({ label: "Name", default: "Product" }),
+                price: f.optional(f.text({ label: "Price" })),
+                status: f.select(
+                  [
+                    { value: "available", label: "Available" },
+                    { value: "limited", label: "Limited" },
+                    { value: "sold", label: "Sold out" },
+                  ],
+                  { label: "Status", default: "available" },
+                ),
+              }),
+              { label: "Products", itemLabel: "Product", labelField: "name" },
+            ),
+          }),
+          { label: "Drops (open)", itemLabel: "Drop", labelField: "title", help: "Newest first. Products don't link anywhere yet." },
+        ),
+      },
+    }),
     split: block({
       label: "Split",
       fields: {
@@ -521,6 +621,14 @@ export const templateBlocks = {
         ),
         showTaglines: f.boolean({ label: "Each side's tagline", default: true, help: "The line under each name, from Site settings (The two sides)." }),
         showLinks: f.boolean({ label: "List each side's pages", help: "Under each name, e.g. with the header's menu set to None." }),
+        dropMenu: f.boolean({
+          label: "Pages in a drop menu",
+          help: "With each side's pages listed: they wait in a menu that the arrow by each name opens, above the name (and pointing at the name, with a mouse), so the gate shows just the two names. The name still goes to the side's home page.",
+        }),
+        foot: f.boolean({
+          label: "Social links and note along the bottom",
+          help: "For a landing that's just this one screen, with no footer after it: the photo fills exactly what the screen shows (a phone's too, whatever its Height), with the social links and the footer note from Site settings in a small line along its bottom edge.",
+        }),
       },
     }),
     voyage: block({
@@ -542,6 +650,53 @@ export const templateBlocks = {
         line: f.textarea({ label: "Line", default: "One sentence on who you are and where you work." }),
         contact: f.optional(link),
         showSocial: f.boolean({ label: "Social links", default: true, help: "From Site settings, beside the email." }),
+      },
+    }),
+    callouts: block({
+      label: "Name with callouts",
+      description: "The whole first screen: the name across it, a line over it, and a link at each corner with a line pointing to the name.",
+      fields: {
+        side,
+        colors,
+        look: f.select(
+          [
+            { value: "plain", label: "Plain: the name on the page's colours" },
+            { value: "chart", label: "Chart: drafting lines over a photo" },
+          ],
+          {
+            label: "Look",
+            default: "plain",
+            help: "Chart puts the photo under the name, lighter, with a thin circle round the name in the colour set's accent, a few perspective lines in its second accent and small marks in the corners.",
+          },
+        ),
+        photo: f.optional(
+          f.image({
+            label: "Photo (chart)",
+            help: "Under the lines, filling the screen. A light print (stippled, say) keeps the name easy to read. The lines are drawn to a 5:3 picture: one that shape lines up with them on any screen.",
+          }),
+        ),
+        motion: f.boolean({
+          label: "Animate the lines (chart)",
+          help: "They draw themselves in as the page opens, then the globe keeps turning, with a button to pause it. Still for visitors who ask for less motion.",
+        }),
+        interactive: f.boolean({
+          label: "Respond to the pointer (chart)",
+          help: "A plotting cursor follows the mouse, reading its bearing and distance from the globe's middle; the perspective lines' meeting point follows it along the horizon; and dragging turns the globe.",
+        }),
+        lead: f.optional(f.text({ label: "Over the name", default: "By way of", help: "Set in italics, its words spaced out." })),
+        topLeft: callout("Top left (first side)", "Newsstand"),
+        bottomLeft: callout("Bottom left (first side)", "Marketplace"),
+        topRight: callout("Top right (second side)", "Crew"),
+        bottomRight: callout("Bottom right (second side)", "Contact"),
+        corner: f.optional(
+          f.object(
+            {
+              label: f.text({ label: "Label", default: "Main Landing Page" }),
+              href: f.url({ label: "Link" }),
+            },
+            { label: "Small link, top right" },
+          ),
+        ),
       },
     }),
     emblem: block({
@@ -604,10 +759,23 @@ export const templateBlocks = {
             { value: "index", label: "Lead, two cards, then a list" },
             { value: "list", label: "A list, no photos (an archive)" },
             { value: "names", label: "Big names, one photo beside them" },
+            { value: "numbered", label: "Numbered index, the photo on hover" },
+            { value: "newsstand", label: "Newsstand: a grid with filters" },
           ],
-          { label: "Layout", default: "grid" },
+          {
+            label: "Layout",
+            default: "grid",
+            help: "Numbered index: a monospace line a card, [ 001 ] title [ K ] details (K the kicker's first letter); pointing at a line turns it into a bar and shows its photo beside it. Newsstand: the grid with a button for each kicker above it, to show only those cards.",
+          },
         ),
         overlay: f.boolean({ label: "Text on the photo" }),
+        preview: f.select(
+          [
+            { value: "photo", label: "The photo" },
+            { value: "card", label: "The card, as in the newsstand" },
+          ],
+          { label: "On hover (numbered index)", default: "photo", help: "What pointing at a line of the numbered index shows beside it: its photo, or its whole card (photo, kicker, title and text)." },
+        ),
         columns: f.select(["2", "3", "4"], { label: "Columns", default: "3" }),
         ratio: f.select(
           [

@@ -29,9 +29,16 @@ export const CopyIcon = () => (
   </Icon>
 );
 export const PlusIcon = () => <Icon><path d="M12 5v14M5 12h14" /></Icon>;
+export const CheckIcon = () => <Icon><path d="M20 6 9 17l-5-5" /></Icon>;
 export const TrashIcon = () => (
   <Icon>
     <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+  </Icon>
+);
+export const ArchiveIcon = () => (
+  <Icon>
+    <rect x="3" y="4" width="18" height="4" rx="1" />
+    <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" />
   </Icon>
 );
 export const UndoIcon = () => <Icon><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4" /></Icon>;

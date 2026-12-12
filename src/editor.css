@@ -405,6 +405,15 @@
   height: 28px;
 }
 
+/* Beside a page's copy button when the browser wouldn't let it copy. */
+.se-pages-copy-problem {
+  align-self: center;
+  margin-right: 4px;
+  color: var(--se-danger);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .se-list-input {
   flex: 1;
   min-width: 0;
@@ -1272,6 +1281,46 @@ textarea.se-input {
 .se-pages-path {
   color: var(--se-muted);
   font-size: 12px;
+}
+
+/* Archived pages: under the rest, folded away. */
+.se-pages-archived {
+  margin-top: 16px;
+}
+
+.se-pages-archived > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.se-pages-archived > .se-help {
+  margin-bottom: 8px;
+}
+
+.se-pages-count {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: var(--se-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.se-pages-archived .se-pages-label,
+.se-pages-archived .se-pages-path {
+  color: var(--se-muted);
+}
+
+.se-archived-note {
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  border-radius: var(--se-radius);
+  background: #fef3c7;
+  color: #78350f;
 }
 
 /* Read out by screen readers, not shown: e.g. "Copied 3 names". */

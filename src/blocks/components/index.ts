@@ -13,9 +13,11 @@ import Gate from "./Gate.js";
 import GlitchEmblem from "./GlitchEmblem.js";
 import Header from "./Header.js";
 import Lead from "./Lead.js";
+import Marketplace from "./Marketplace.js";
 import Links from "./Links.js";
 import Mosaic from "./Mosaic.js";
 import Note from "./Note.js";
+import Callouts from "./Callouts.js";
 import Plain from "./Plain.js";
 import SideMosaic from "./SideMosaic.js";
 import Prose from "./Prose.js";
@@ -36,6 +38,7 @@ export const templateComponents: BlockComponents<Schema> = {
   gate: Gate,
   voyage: Voyage,
   plain: Plain,
+  callouts: Callouts,
   emblem: Emblem,
   glitch: GlitchEmblem,
   stack: Stack,
@@ -44,6 +47,7 @@ export const templateComponents: BlockComponents<Schema> = {
   sideMosaic: SideMosaic,
   lead: Lead,
   showcase: Showcase,
+  marketplace: Marketplace,
   cover: Cover,
   cards: Cards,
   statement: Statement,

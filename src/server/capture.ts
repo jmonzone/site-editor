@@ -77,7 +77,10 @@ async function stopAnimations() {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
 
-/** Runs in the page: drop dev overlays, load lazy images, and wait for fonts, images and a painted frame. */
+/**
+ * Runs in the page: drop dev overlays, load lazy images, and wait for fonts, images and a painted frame (by which
+ * time anything sized to its text, such as a name fitted to the width, has measured again in the right font).
+ */
 async function settle() {
   for (const element of document.querySelectorAll("nextjs-portal")) element.remove();
   for (const image of document.images) if (image.loading === "lazy") image.loading = "eager";
@@ -90,6 +93,21 @@ async function settle() {
       }),
     ),
   );
+  // Every face the page's text uses, loaded before measuring. A browser fetches a font only once text needs it, so
+  // fonts.ready can settle before one has been asked for, leaving the page laid out in a fallback face; Figma then
+  // sets the text in the real one, at other widths (a name fitted to the width runs past it, say).
+  const wanted = new Map<string, Set<string>>();
+  for (const element of document.body.querySelectorAll("*")) {
+    let text = "";
+    for (const node of element.childNodes) if (node.nodeType === Node.TEXT_NODE) text += node.textContent ?? "";
+    if (!text.trim()) continue;
+    const style = getComputedStyle(element);
+    const font = `${style.fontStyle} ${style.fontWeight} 16px ${style.fontFamily}`;
+    const characters = wanted.get(font) ?? new Set<string>();
+    for (const character of text) characters.add(character);
+    wanted.set(font, characters);
+  }
+  await Promise.all([...wanted].map(([font, characters]) => document.fonts.load(font, [...characters].join("")).catch(() => [])));
   await document.fonts.ready;
   await Promise.all(
     [...document.images].map((image) =>

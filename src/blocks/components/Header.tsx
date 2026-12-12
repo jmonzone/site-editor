@@ -2,6 +2,7 @@ import Link from "next/link";
 import { field, item } from "../../markers.js";
 import type { Props, Side, Site } from "../schema.js";
 import { Brand, sideAttr } from "../ui.js";
+import HeaderDrop from "./HeaderDrop.js";
 import HeaderFit from "./HeaderFit.js";
 import HeaderStick from "./HeaderStick.js";
 import HeaderTone from "./HeaderTone.js";
@@ -73,9 +74,12 @@ export default function Header({ data, site }: Props<"header">) {
   const current: Side = data.side === "b" ? "b" : "a";
   const toggle = data.toggle === "side" || data.toggle === "neither" ? data.toggle : null;
   const toggleSide = (side: Side) => ({ label: site.sides[side].label, href: site.sides[side].href, marker: field(`site:sides.${side}.label`) });
-  const float = data.floatSwitch && !toggle;
+  // Both sides' pages in a card dropping from an arrow by the name, the only menu (on phones too) and the switch.
+  const drop = data.menu === "drop" || data.menu === "dropName";
+  const listed = data.menu !== "none" && !drop;
+  const float = data.floatSwitch && !toggle && !drop;
   // A menu that waits for the page to scroll past its first section needs a header that stays at the top.
-  const later = data.sticky && data.menuLater && data.menu !== "none";
+  const later = data.sticky && data.menuLater && listed;
   // Clear with its text black or white from what's under it: over the next section, or (staying at the top) at the
   // top of the page until it scrolls. Both are styled as data-overlay.
   const clear = data.overlay || (data.sticky && data.clearTop);
@@ -96,13 +100,23 @@ export default function Header({ data, site }: Props<"header">) {
         data-toggle={toggle ?? undefined}
         {...sideAttr(data.side, data.colors)}
       >
-        <Link className="t-header-brand" href="/">
-          <Brand name={site.name} emblem={site.emblem} />
-        </Link>
+        {drop ? (
+          <HeaderDrop
+            sides={{ a: site.sides.a, b: site.sides.b }}
+            lead={data.floatLead ?? ""}
+            name={site.name}
+            brand={<Brand name={site.name} emblem={site.emblem} />}
+            from={data.menu === "dropName" ? "name" : "arrow"}
+          />
+        ) : (
+          <Link className="t-header-brand" href="/">
+            <Brand name={site.name} emblem={site.emblem} />
+          </Link>
+        )}
         {/* Outside the menus, so it shows on phones too. */}
         {toggle && <SideToggle at={toggle === "neither" ? "neither" : current} sides={{ a: toggleSide("a"), b: toggleSide("b") }} />}
         {/* With no menu, the page itself links to the pages, as the photo gate can. */}
-        {data.menu !== "none" && (
+        {listed && (
           <>
             <nav className="t-header-nav" aria-label="Main">
               <Menu site={site} mode={data.menu} current={current} pill={!toggle && !float} />
@@ -116,7 +130,7 @@ export default function Header({ data, site }: Props<"header">) {
           </>
         )}
         {/* The links while they fit beside the name, else the Menu button. */}
-        {data.menu !== "none" && <HeaderFit />}
+        {listed && <HeaderFit />}
         {/* Over a photo: white or black text for each part, from the photo under it. */}
         {clear && <HeaderTone />}
         {/* Staying at the top: over a photo, its own background once the page scrolls; a menu that waits, shown past the first section. */}

@@ -349,6 +349,8 @@ export interface RawPage {
   path?: string;
   /** The page's own settings, from the site's `pageFields`. */
   settings?: Record<string, unknown>;
+  /** With `editablePages`: kept in the content and the editor (Pages → Archived), but not on the site. */
+  archived?: true;
 }
 
 export interface RawContent {
@@ -488,28 +490,41 @@ export interface PageEntry {
   key: string;
   label: string;
   path: string;
+  /** Set (true) on an archived page: in the editor's list, not on the site. */
+  archived?: true;
 }
 
-/** The site's pages in order: from the content with `editablePages`, else from the schema. */
-export function pageList(def: SiteDef, content: { pages: Record<string, unknown> } | null | undefined): PageEntry[] {
+/** Whether a page in the content is archived (with `editablePages`). */
+export const isArchived = (page: unknown) => isRecord(page) && page.archived === true;
+
+/**
+ * The site's pages in order: from the content with `editablePages`, else from the schema. Archived pages aren't on
+ * the site, so they're left out unless `withArchived` (the editor's list, where they're marked `archived`).
+ */
+export function pageList(def: SiteDef, content: { pages: Record<string, unknown> } | null | undefined, { withArchived = false } = {}): PageEntry[] {
   if (def.editablePages && content && Object.keys(content.pages).length) {
-    return Object.entries(content.pages).map(([key, page]) => {
+    return Object.entries(content.pages).flatMap(([key, page]) => {
+      const archived = isArchived(page);
+      if (archived && !withArchived) return [];
       const entry = isRecord(page) ? page : {};
-      return {
-        key,
-        label: typeof entry.label === "string" ? entry.label : (def.pages[key]?.label ?? key),
-        path: typeof entry.path === "string" ? entry.path : (def.pages[key]?.path ?? `/${key}`),
-      };
+      return [
+        {
+          key,
+          label: typeof entry.label === "string" ? entry.label : (def.pages[key]?.label ?? key),
+          path: typeof entry.path === "string" ? entry.path : (def.pages[key]?.path ?? `/${key}`),
+          ...(archived ? { archived: true as const } : {}),
+        },
+      ];
     });
   }
   return Object.entries(def.pages).map(([key, page]) => ({ key, label: page.label, path: page.path }));
 }
 
-/** One page's entry, or undefined if the site has no such page. */
+/** One page's entry, archived or not, or undefined if the site has no such page. */
 export const findPage = (def: SiteDef, content: { pages: Record<string, unknown> } | null | undefined, key: string) =>
-  pageList(def, content).find((entry) => entry.key === key);
+  pageList(def, content, { withArchived: true }).find((entry) => entry.key === key);
 
-/** The key of the page at an address, e.g. "/" → "home". */
+/** The key of the page at an address on the site, e.g. "/" → "home". Archived pages have none. */
 export const pageForPath = (def: SiteDef, content: { pages: Record<string, unknown> } | null | undefined, path: string) =>
   pageList(def, content).find((entry) => entry.path === path)?.key;
 
@@ -552,14 +567,18 @@ export function normalizeContent(def: SiteDef, raw: unknown): RawContent {
       }),
     };
     if (def.editablePages) {
-      // Every page gets a name and a unique address; a clash gets a number on the end.
+      // Every page gets a name and a unique address; a clash gets a number on the end. An archived page isn't on
+      // the site, so it keeps its address without taking it from a page that is (Restore sorts out a clash).
       const label = typeof page.label === "string" && page.label.trim() ? page.label : (def.pages[key]?.label ?? key);
       const wanted = normalizePath(page.path) ?? normalizePath(def.pages[key]?.path) ?? (def.pages[key]?.path === "/" ? "/" : `/${key.toLowerCase()}`);
+      const archived = isArchived(page);
       let path = wanted;
-      for (let n = 2; paths.has(path); n++) path = `${wanted === "/" ? "/page" : wanted}-${n}`;
-      paths.add(path);
-      const { label: _label, path: _path, ...rest } = pages[key]!;
-      pages[key] = { label, path, ...rest };
+      if (!archived) {
+        for (let n = 2; paths.has(path); n++) path = `${wanted === "/" ? "/page" : wanted}-${n}`;
+        paths.add(path);
+      }
+      const { label: _label, path: _path, archived: _archived, ...rest } = pages[key]!;
+      pages[key] = { label, path, ...rest, ...(archived ? { archived: true as const } : {}) };
     }
   }
   return { ...root, site: normalizeValue(siteField(def), root.site) as Record<string, unknown>, pages };

@@ -51,6 +51,7 @@ function PageOutline({ site, content, page, pageHandlers, onSelect, onAction, on
     <div className="se-panel-scroll">
       <section className="se-panel-section">
         <h2 className="se-panel-title">{findPage(site, content, page)?.label ?? "Page"}</h2>
+        {findPage(site, content, page)?.archived && <p className="se-help se-archived-note">Archived: not on the site. Restore it from Pages.</p>}
         {hasPageFields(site) && (
           <div className="se-page-settings">
             <FieldControl field={settings} value={normalizeValue(settings, content.pages[page]?.settings)} path={[]} handlers={pageHandlers} bare />

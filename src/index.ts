@@ -6,6 +6,7 @@ export {
   f,
   fieldAtPath,
   findPage,
+  isArchived,
   isFigmaOnly,
   itemLabel,
   newBlock,

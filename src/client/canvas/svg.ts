@@ -344,6 +344,174 @@ function baselineText(svg: Element) {
 }
 
 /**
+ * Figma sets each pasted line of text itself, without word spacing, so spaced-out words ("By   way   of") close up
+ * and shift. While the SVG is made, each word of text with word spacing is a span of its own, which dom-to-svg
+ * places where the browser drew it; the spaces between them keep the page's spacing. Returns a function that puts
+ * the text back as it was.
+ */
+export function splitSpacedWords(root: Element): () => void {
+  const texts: Text[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node as Text);
+  const spaced = new Map<Element, boolean>();
+  const replaced: [Text, ChildNode[]][] = [];
+  for (const text of texts) {
+    const parent = text.parentElement;
+    if (!parent || !/\S\s+\S/.test(text.data)) continue;
+    let wide = spaced.get(parent);
+    if (wide === undefined) {
+      wide = Math.abs(parseFloat(getComputedStyle(parent).wordSpacing) || 0) > 0.5;
+      spaced.set(parent, wide);
+    }
+    if (!wide) continue;
+    const parts = text.data
+      .split(/(\s+)/)
+      .filter(Boolean)
+      .map((part) => {
+        if (!part.trim()) return document.createTextNode(part);
+        const word = document.createElement("span");
+        word.textContent = part;
+        return word;
+      });
+    text.replaceWith(...parts);
+    replaced.push([text, parts]);
+  }
+  return () => {
+    for (const [text, parts] of replaced) {
+      parts[0]!.parentNode?.insertBefore(text, parts[0]!);
+      for (const part of parts) part.remove();
+    }
+  };
+}
+
+/** How text is anchored in SVG for a CSS text-align: by its middle when centred, its end when set right. */
+export function anchorFor(textAlign: string, direction: string): "start" | "middle" | "end" {
+  if (textAlign === "center" || textAlign === "-webkit-center") return "middle";
+  const right = textAlign === "right" || textAlign === "-webkit-right" || (textAlign === "end" && direction !== "rtl") || (textAlign === "start" && direction === "rtl");
+  return right ? "end" : "start";
+}
+
+/** Where a line drawn from `x`, `length` wide, is anchored: its start, middle or end. */
+export const anchoredX = (x: number, length: number, anchor: string) => (anchor === "middle" ? x + length / 2 : anchor === "end" ? x + length : x);
+
+/**
+ * Figma sets pasted text in its own copy of the font, from where each line starts, so a line that comes out a little
+ * wider or narrower than in the browser drifts off a centre or a right edge. While the SVG is made, the element
+ * holding each piece of text says how it's aligned (text-anchor, which dom-to-svg copies onto the text; it does
+ * nothing on the page); anchorLines then places each line by that point. Only in parts that ask for it with
+ * `--se-figma-anchor: on` (inherited), while it's unproven that every Figma reads the anchor. Returns a function
+ * that puts the styles back.
+ */
+function markTextAnchors(root: Element): () => void {
+  const marked: [HTMLElement, string, string][] = [];
+  const seen = new Set<Element>();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!(parent instanceof HTMLElement) || seen.has(parent) || !node.textContent?.trim()) continue;
+    seen.add(parent);
+    const style = getComputedStyle(parent);
+    if (style.getPropertyValue("--se-figma-anchor").trim() !== "on") continue;
+    marked.push([parent, parent.style.getPropertyValue("text-anchor"), parent.style.getPropertyPriority("text-anchor")]);
+    // Set on every one, start too, so none inherits a centred parent's.
+    parent.style.setProperty("text-anchor", anchorFor(style.textAlign, style.direction));
+  }
+  return () => {
+    for (const [element, value, priority] of marked) {
+      if (value) element.style.setProperty("text-anchor", value, priority);
+      else element.style.removeProperty("text-anchor");
+      if (!element.getAttribute("style")) element.removeAttribute("style");
+    }
+  };
+}
+
+/** Moves each line of centred or right-set text from its start to its middle or end (see markTextAnchors). */
+function anchorLines(svg: Element) {
+  for (const text of svg.querySelectorAll("text")) {
+    const anchor = text.getAttribute("text-anchor");
+    if (anchor !== "middle" && anchor !== "end") continue;
+    for (const line of text.querySelectorAll("tspan")) {
+      const x = parseFloat(line.getAttribute("x") ?? "");
+      const length = parseFloat(line.getAttribute("textLength") ?? "");
+      if (Number.isFinite(x) && Number.isFinite(length)) line.setAttribute("x", String(anchoredX(x, length, anchor)));
+    }
+  }
+}
+
+interface TextStroke {
+  width: number;
+  color: string;
+  /** Drawn under the letters (paint-order: stroke first), a ring round them; otherwise over them, as by default. */
+  under: boolean;
+}
+
+/** An element's text stroke (-webkit-text-stroke) from its computed style, or null when it has none that shows. */
+export function textStrokeOf(width: string, color: string, paintOrder: string): TextStroke | null {
+  const size = parseFloat(width);
+  if (!(size > 0) || !color || color === "transparent" || /^rgba\(.*,\s*0\)$/.test(color)) return null;
+  return { width: size, color, under: /^stroke\b/.test(paintOrder.trim()) };
+}
+
+const STROKE_MARK = "se-text-stroke-";
+
+/**
+ * dom-to-svg leaves out text strokes (-webkit-text-stroke), such as a ring of the page's colour round type over a
+ * photo. Marks each element with a class where a stroke starts (dom-to-svg copies classes onto the element's group;
+ * added last, the mark doesn't change the layer's name) and notes the stroke; strokeText() then draws it in the SVG.
+ * Returns the strokes and a function that takes the marks off.
+ */
+function markTextStrokes(root: Element): { strokes: Map<string, TextStroke>; restore: () => void } {
+  const strokes = new Map<string, TextStroke>();
+  const marked: [Element, string][] = [];
+  const strokeOf = (style: CSSStyleDeclaration) =>
+    textStrokeOf(style.getPropertyValue("-webkit-text-stroke-width"), style.getPropertyValue("-webkit-text-stroke-color"), style.getPropertyValue("paint-order"));
+  for (const element of root.querySelectorAll("body [class]")) {
+    const stroke = strokeOf(getComputedStyle(element));
+    if (!stroke) continue;
+    // The stroke is inherited: mark only where it starts or changes.
+    const parent = element.parentElement && strokeOf(getComputedStyle(element.parentElement));
+    if (parent && parent.width === stroke.width && parent.color === stroke.color && parent.under === stroke.under) continue;
+    const mark = `${STROKE_MARK}${strokes.size}`;
+    strokes.set(mark, stroke);
+    element.classList.add(mark);
+    marked.push([element, mark]);
+  }
+  return {
+    strokes,
+    restore: () => {
+      for (const [element, mark] of marked) element.classList.remove(mark);
+    },
+  };
+}
+
+/**
+ * Draws the strokes markTextStrokes() noted on the text in each marked group (not in a group marked inside it). A
+ * stroke under the letters becomes a copy of the text beneath them, filled and stroked in the stroke's colour, so it
+ * rings them as on the page, also in Figma, which draws a text's stroke over its fill. One over them goes on the text.
+ */
+function strokeText(svg: Element, strokes: Map<string, TextStroke>) {
+  for (const [mark, stroke] of strokes) {
+    for (const group of svg.querySelectorAll(`.${mark}`)) {
+      for (const text of group.querySelectorAll("text")) {
+        if (text.parentElement?.closest(`[class*="${STROKE_MARK}"]`) !== group) continue;
+        const target = stroke.under ? (text.cloneNode(true) as Element) : text;
+        if (stroke.under) {
+          target.setAttribute("fill", stroke.color);
+          text.before(target);
+        }
+        target.setAttribute("stroke", stroke.color);
+        target.setAttribute("stroke-width", String(stroke.width));
+      }
+    }
+  }
+  for (const group of svg.querySelectorAll(`[class*="${STROKE_MARK}"]`)) {
+    const kept = [...group.classList].filter((name) => !name.startsWith(STROKE_MARK));
+    if (kept.length) group.setAttribute("class", kept.join(" "));
+    else group.removeAttribute("class");
+  }
+}
+
+/**
  * A closed <details> (a "Menu" button, say) doesn't draw what's inside it, but dom-to-svg still measures and
  * draws it, leaving a box under the button. Its contents are hidden while the SVG is made; returns a function
  * that puts them back.
@@ -373,6 +541,9 @@ export async function pageToSvg(): Promise<string> {
 
   const restoreBackgrounds = await flattenBackgrounds(root);
   const restoreDetails = hideClosedDetails(root);
+  const restoreWords = splitSpacedWords(root);
+  const restoreAnchors = markTextAnchors(root);
+  const textStrokes = markTextStrokes(root);
   const unpatch = patchMaskBorder();
   let svgDocument: XMLDocument;
   try {
@@ -382,10 +553,18 @@ export async function pageToSvg(): Promise<string> {
     });
   } finally {
     unpatch();
+    textStrokes.restore();
+    restoreAnchors();
+    restoreWords();
     restoreDetails();
     restoreBackgrounds();
   }
   const svg = svgDocument.documentElement;
+  // Text that's only spaces (between words split above, or between inline elements) draws nothing; in Figma it
+  // would be an empty text layer.
+  for (const text of svg.querySelectorAll("text")) if (!text.textContent?.trim()) text.remove();
+  strokeText(svg, textStrokes.strokes);
+  anchorLines(svg);
   raisePositionedLayers(svg);
   lowerPageBackground(svg);
   // Figma uses its own copies of fonts; embedded @font-face rules would only bloat the paste.

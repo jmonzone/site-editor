@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { normalizePath, type PageEntry, type SiteDef } from "../../schema.js";
 import type { ImportPlan } from "../../transfer.js";
-import { CameraIcon, CloseIcon, CopyIcon, DownIcon, PlusIcon, TrashIcon, UpIcon } from "../icons.js";
+import { ArchiveIcon, CameraIcon, CheckIcon, CloseIcon, CopyIcon, DownIcon, PlusIcon, TrashIcon, UpIcon } from "../icons.js";
 
 /** A native modal dialog: it traps focus, closes on Escape and restores focus on close. */
 export function Modal({ title, onClose, children, actions, wide }: { title: string; onClose(): void; children: ReactNode; actions?: ReactNode; wide?: boolean }) {
@@ -235,15 +235,22 @@ export interface PagesActions {
   onUpdate?(key: string, changes: { label: string; path: string }): string | null;
   onMove?(key: string, delta: number): void;
   onDelete?(keys: string[]): void;
+  /** Takes pages off the site, keeping them (Pages → Archived), and puts them back. */
+  onArchive?(keys: string[]): void;
+  onRestore?(keys: string[]): void;
 }
+
+/** "BOAT: Home 6 (/boat/home-6)": a page's name and address, as the copy buttons put them. */
+const nameLine = (page: PageEntry) => `${page.label} (${page.path})`;
 
 /** "/landing/split-hero" from "Landing: Split hero", for a new page's address until it's typed. */
 const pathFromLabel = (label: string) => normalizePath(label.replace(/:/g, "/")) ?? "";
 
 /**
- * Every page of the site: open one, tick several to copy for Figma or delete, add a page (blank or from another
- * page's sections), rename one or give it another address, and reorder them. Edits go into the draft, so Undo
- * brings a deleted page back until the next Save.
+ * Every page of the site: open one, tick several to copy for Figma, archive or delete, add a page (blank or from
+ * another page's sections), rename one or give it another address, and reorder them. Archived pages (off the site,
+ * kept with their sections) are listed under the rest, folded away, to open, restore or delete. Edits go into the
+ * draft, so Undo brings a deleted page back until the next Save.
  */
 export function PagesDialog({
   pages,
@@ -254,6 +261,7 @@ export function PagesDialog({
   actions,
   onClose,
 }: {
+  /** Every page, the archived ones too (marked `archived`). */
   pages: readonly PageEntry[];
   current: string;
   /** The pages ticked to start with, e.g. the ones last copied. */
@@ -263,13 +271,21 @@ export function PagesDialog({
   actions: PagesActions;
   onClose(): void;
 }) {
-  const keys = pages.map((page) => page.key);
-  const [chosen, setChosen] = useState(() => new Set(initial));
+  // Ticking, reordering and the counts are about the pages on the site; archived ones are listed on their own.
+  const live = pages.filter((page) => !page.archived);
+  const shelved = pages.filter((page) => page.archived);
+  const keys = live.map((page) => page.key);
+  const [chosen, setChosen] = useState(() => new Set(initial.filter((key) => keys.includes(key))));
+  const [showArchived, setShowArchived] = useState(() => shelved.some((page) => page.key === current));
   const [editing, setEditing] = useState<{ key: string; label: string; path: string; problem: string | null } | null>(null);
   const [adding, setAdding] = useState<{ label: string; path: string; typedPath: boolean; from: string; problem: string | null } | null>(null);
   const [deleting, setDeleting] = useState<string[] | null>(null);
   const [copiedNames, setCopiedNames] = useState<number | null>(null);
+  // The page whose name was just copied from its row, and whether the browser let it be.
+  const [copiedOne, setCopiedOne] = useState<{ key: string; ok: boolean } | null>(null);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const editable = !!(actions.onAdd && actions.onUpdate && actions.onMove && actions.onDelete);
+  const archivable = editable && !!(actions.onArchive && actions.onRestore);
   const ticked = keys.filter((key) => chosen.has(key));
   const labelOf = (key: string) => pages.find((page) => page.key === key)?.label ?? key;
   // The page last ticked or unticked: shift-click sets every page from it to the one clicked the same way. Before
@@ -308,12 +324,18 @@ export function PagesDialog({
     setChosen((now) => new Set([...now].filter((key) => !deleting.includes(key))));
     setDeleting(null);
   };
+  const archive = (going: string[]) => {
+    if (!actions.onArchive) return;
+    actions.onArchive(going);
+    setChosen((now) => new Set([...now].filter((key) => !going.includes(key))));
+  };
   /** Copies the ticked pages' names and addresses, one a line, to paste into a prompt or a note. */
   const copyNames = async () => {
     const text = pages
       .filter((page) => chosen.has(page.key))
-      .map((page) => `${page.label} (${page.path})`)
+      .map(nameLine)
       .join("\n");
+    setCopiedOne(null);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedNames(ticked.length);
@@ -322,8 +344,34 @@ export function PagesDialog({
       setCopiedNames(-1);
     }
   };
-  // Deleting every page isn't possible: a site needs one.
-  const canDelete = (count: number) => count > 0 && count < pages.length;
+  /** Copies one page's name and address, the same way, from the button on its row. */
+  const copyName = async (page: PageEntry) => {
+    clearTimeout(copiedTimer.current);
+    setCopiedNames(null);
+    let ok = true;
+    try {
+      await navigator.clipboard.writeText(nameLine(page));
+    } catch {
+      ok = false;
+    }
+    setCopiedOne({ key: page.key, ok });
+    copiedTimer.current = setTimeout(() => setCopiedOne(null), 2000);
+  };
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
+  /** A row's copy button: a tick once copied, and a word if the browser wouldn't. */
+  const copyButton = (page: PageEntry) => {
+    const done = copiedOne?.key === page.key ? copiedOne.ok : null;
+    return (
+      <>
+        {done === false && <span className="se-pages-copy-problem">Couldn&rsquo;t copy</span>}
+        <button type="button" className="se-icon-button" aria-label={`Copy the name of ${page.label}`} title={done ? "Copied" : "Copy name and address"} onClick={() => void copyName(page)}>
+          {done ? <CheckIcon /> : <CopyIcon />}
+        </button>
+      </>
+    );
+  };
+  // Deleting or archiving every page on the site isn't possible: a site needs one. Archived ones can always go.
+  const canDelete = (count: number) => count > 0 && count < live.length;
 
   return (
     <Modal
@@ -354,12 +402,24 @@ export function PagesDialog({
             {copiedNames === null ? "Copy names" : copiedNames < 0 ? "Couldn't copy" : `Copied ${copiedNames}`}
           </button>
           <span className="se-visually-hidden" role="status">
-            {copiedNames !== null && copiedNames >= 0 ? `Copied ${copiedNames} ${copiedNames === 1 ? "name" : "names"}` : ""}
+            {copiedOne
+              ? copiedOne.ok
+                ? `Copied the name of ${labelOf(copiedOne.key)}`
+                : `Couldn't copy the name of ${labelOf(copiedOne.key)}`
+              : copiedNames !== null && copiedNames >= 0
+                ? `Copied ${copiedNames} ${copiedNames === 1 ? "name" : "names"}`
+                : ""}
           </span>
           {actions.onCopy && (
             <button type="button" className="se-button" disabled={ticked.length === 0} onClick={() => actions.onCopy!(ticked)} title={`Side by side, a frame each, ${device} (${width}px wide)`}>
               <CameraIcon />
               Copy for Figma
+            </button>
+          )}
+          {archivable && (
+            <button type="button" className="se-button" disabled={!canDelete(ticked.length)} onClick={() => archive(ticked)} title="Off the site, kept here under Archived to restore">
+              <ArchiveIcon />
+              Archive
             </button>
           )}
           {editable && (
@@ -432,6 +492,7 @@ export function PagesDialog({
               {pages.map((page) => (
                 <option key={page.key} value={page.key}>
                   A copy of {page.label}
+                  {page.archived ? " (archived)" : ""}
                 </option>
               ))}
             </select>
@@ -455,7 +516,7 @@ export function PagesDialog({
       {!editable && <p className="se-help">This site&rsquo;s pages are set in its code, so here they can be opened and copied, not changed.</p>}
 
       <ul className="se-pages-list">
-        {pages.map((page, index) => (
+        {live.map((page, index) => (
           <li key={page.key} className="se-pages-row" aria-current={page.key === current ? "page" : undefined}>
             {editing?.key === page.key ? (
               <form
@@ -504,27 +565,81 @@ export function PagesDialog({
                   <span className="se-pages-label">{page.label}</span>
                   <span className="se-pages-path">{page.path}</span>
                 </button>
-                {editable && (
-                  <span className="se-list-actions">
-                    <button type="button" className="se-button se-button-quiet" onClick={() => setEditing({ key: page.key, label: page.label, path: page.path, problem: null })}>
-                      Rename
-                    </button>
-                    <button type="button" className="se-icon-button" aria-label={`Move ${page.label} up`} title="Move up" disabled={index === 0} onClick={() => actions.onMove!(page.key, -1)}>
-                      <UpIcon />
-                    </button>
-                    <button type="button" className="se-icon-button" aria-label={`Move ${page.label} down`} title="Move down" disabled={index === pages.length - 1} onClick={() => actions.onMove!(page.key, 1)}>
-                      <DownIcon />
-                    </button>
-                    <button type="button" className="se-icon-button se-danger" aria-label={`Delete ${page.label}`} title="Delete" disabled={!canDelete(1)} onClick={() => setDeleting([page.key])}>
-                      <TrashIcon />
-                    </button>
-                  </span>
-                )}
+                <span className="se-list-actions">
+                  {copyButton(page)}
+                  {editable && (
+                    <>
+                      <button type="button" className="se-button se-button-quiet" onClick={() => setEditing({ key: page.key, label: page.label, path: page.path, problem: null })}>
+                        Rename
+                      </button>
+                      <button type="button" className="se-icon-button" aria-label={`Move ${page.label} up`} title="Move up" disabled={index === 0} onClick={() => actions.onMove!(page.key, -1)}>
+                        <UpIcon />
+                      </button>
+                      <button
+                        type="button"
+                        className="se-icon-button"
+                        aria-label={`Move ${page.label} down`}
+                        title="Move down"
+                        disabled={index === live.length - 1}
+                        onClick={() => actions.onMove!(page.key, 1)}
+                      >
+                        <DownIcon />
+                      </button>
+                      {archivable && (
+                        <button
+                          type="button"
+                          className="se-icon-button"
+                          aria-label={`Archive ${page.label}`}
+                          title="Archive: off the site, kept here"
+                          disabled={!canDelete(1)}
+                          onClick={() => archive([page.key])}
+                        >
+                          <ArchiveIcon />
+                        </button>
+                      )}
+                      <button type="button" className="se-icon-button se-danger" aria-label={`Delete ${page.label}`} title="Delete" disabled={!canDelete(1)} onClick={() => setDeleting([page.key])}>
+                        <TrashIcon />
+                      </button>
+                    </>
+                  )}
+                </span>
               </>
             )}
           </li>
         ))}
       </ul>
+
+      {shelved.length > 0 && (
+        <details className="se-pages-archived" open={showArchived} onToggle={(event) => setShowArchived(event.currentTarget.open)}>
+          <summary>
+            Archived <span className="se-pages-count">{shelved.length}</span>
+          </summary>
+          <p className="se-help">Not on the site. Kept with their sections, to open, restore or delete.</p>
+          <ul className="se-pages-list">
+            {shelved.map((page) => (
+              <li key={page.key} className="se-pages-row" aria-current={page.key === current ? "page" : undefined}>
+                <button type="button" className="se-pages-open" onClick={() => actions.onOpen(page.key)} title={`Open ${page.label}`}>
+                  <span className="se-pages-label">{page.label}</span>
+                  <span className="se-pages-path">{page.path}</span>
+                </button>
+                <span className="se-list-actions">
+                  {copyButton(page)}
+                  {archivable && (
+                    <>
+                      <button type="button" className="se-button se-button-quiet" aria-label={`Restore ${page.label}`} title="Back on the site" onClick={() => actions.onRestore!([page.key])}>
+                        Restore
+                      </button>
+                      <button type="button" className="se-icon-button se-danger" aria-label={`Delete ${page.label}`} title="Delete" onClick={() => setDeleting([page.key])}>
+                        <TrashIcon />
+                      </button>
+                    </>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </Modal>
   );
 }

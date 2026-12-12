@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -89,6 +90,51 @@ describe("the photo gate", () => {
   it("can keep the one photo throughout", () => {
     const { html } = render(Gate, "gate", { image: { src: "/images/one.webp", alt: "" }, swap: false });
     expect(html).not.toContain('class="t-gate-photo" data-side');
+  });
+
+  it("can be the whole landing, one screen, with the social links and the note along its bottom", () => {
+    const plain = render(Gate, "gate", { image: { src: "/images/one.webp", alt: "" } });
+    expect(plain.data).toMatchObject({ foot: false });
+    expect(plain.html).not.toContain("data-foot");
+    expect(plain.html).not.toContain("t-gate-foot");
+    const { html } = render(Gate, "gate", { image: { src: "/images/one.webp", alt: "" }, foot: true });
+    expect(html).toContain('<section class="t-gate" data-height="screen" data-size="large" data-foot="" aria-label="Choose a side">');
+    expect(html).toMatch(
+      /<\/div><footer class="t-gate-foot"><ul class="t-gate-social" aria-label="Elsewhere"><li data-se-item="site:social.0"><a href="https:\/\/instagram.com\/x" data-se-field="label">Instagram<\/a><\/li><\/ul><p class="t-gate-note" data-se-field="site:footerNote">© Two sides<\/p><\/footer><\/section>$/,
+    );
+  });
+
+  it("can keep each side's pages in a drop menu by its name, closed until it's opened", () => {
+    const withPages = { ...site, sides: { ...site.sides, b: { ...site.sides.b, links: [{ label: "Work", href: "/bridge/work" }, { label: "Team", href: "/bridge/team" }] } } };
+    const content = normalizeContent(schema, {
+      site: withPages,
+      pages: { home: { blocks: [{ id: "g", type: "gate", data: { image: { src: "/images/one.webp", alt: "" }, showLinks: true, dropMenu: true, lead: "by way of" } }] } },
+    });
+    const gate = content.pages.home!.blocks[0]!;
+    expect(normalizeContent(schema, { pages: { home: { blocks: [{ id: "g", type: "gate", data: {} }] } } }).pages.home!.blocks[0]!.data).toMatchObject({ dropMenu: false });
+    const html = renderToStaticMarkup(createElement(Gate as never, { id: "g", data: gate.data, site: content.site }));
+    // BRIDGE: the name still links home, the arrow beside it (named for what it opens), the menu hidden, with the editor's markers.
+    expect(html).toMatch(
+      /<div class="t-gate-choice" data-side="b"><div class="t-gate-menu"><h2 class="t-gate-title"><a class="t-gate-link" href="\/bridge"><span class="t-gate-lead" data-se-field="lead">by way of<\/span> <span class="t-gate-name" data-se-field="site:sides.b.label">BRIDGE<\/span><\/a><button type="button" class="t-gate-menu-button" aria-expanded="false" aria-controls="([^"]+)" aria-label="BRIDGE pages">/,
+    );
+    const controls = html.match(/aria-controls="([^"]+)"/)![1]!;
+    expect(html).toContain(
+      `<div id="${controls}" class="t-gate-menu-pop" hidden=""><ul class="t-gate-menu-list"><li data-se-item="site:sides.b.links.0"><a href="/bridge/work" data-se-field="label">Work</a></li><li data-se-item="site:sides.b.links.1"><a href="/bridge/team" data-se-field="label">Team</a></li></ul></div>`,
+    );
+    expect(html).not.toContain("t-gate-pages");
+    // BOAT has no pages: just its name, as before.
+    expect(html).toContain('<div class="t-gate-choice" data-side="a"><h2 class="t-gate-title"><a class="t-gate-link" href="/boat">');
+  });
+
+  it("fills exactly what the screen shows when it's one screen, under a deeper shade for the small type", () => {
+    const css = readFileSync(new URL("../src/blocks/blocks.css", import.meta.url), "utf8");
+    expect(css).toContain(".t-gate[data-foot] {\n  --accent: #fff;\n  flex-direction: column;\n  align-items: center;\n  justify-content: flex-end;\n  min-height: calc(100svh - var(--float-room, 0px));\n}");
+    expect(css).toContain(".t-site:has(.t-header-space, .t-header:not([data-overlay])) .t-gate[data-foot] {\n  min-height: calc(100svh - var(--header-height, 73px) - var(--float-room, 0px));\n}");
+    expect(css).toContain("rgb(0 0 0 / 0.85), rgb(0 0 0 / 0.82) 160px, rgb(0 0 0 / 0.72) 320px, rgb(0 0 0 / 0) 640px");
+    // Not tied to the page's own structure, so it shows in the editor too (its blocks are wrapped there).
+    expect(css).not.toMatch(/main > \.t-gate/);
+    // After the gate's own heights, so it wins over Tall.
+    expect(css.indexOf(".t-gate[data-foot] {")).toBeGreaterThan(css.indexOf('.t-gate[data-height="tall"] {'));
   });
 });
 

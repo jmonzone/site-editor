@@ -334,12 +334,14 @@ main:focus {
 
 /* Everything set in the display face. */
 .t-brand-name,
+.t-header-drop-name,
 .t-menu-label,
 .t-switch a,
 .t-side-toggle-name,
 .t-split-title,
 .t-gate-title,
 .t-plain-line,
+.t-callouts-name,
 .t-door-title,
 .t-cover-title,
 .t-section-title,
@@ -355,6 +357,9 @@ main:focus {
 .t-mosaic-panel-title,
 .t-lead-title,
 .t-showcase-title,
+.t-market-message,
+.t-countdown-number,
+.t-drop-title,
 .t-step-number,
 .t-facts[data-style="numbers"] dd {
   font-family: var(--font-display);
@@ -2679,6 +2684,184 @@ a:hover > .t-arrow,
   }
 }
 
+/* ------------------------------------------------------------------ Header: the drop-down menu */
+
+/* The name stays a link home, with an arrow beside it (HeaderDrop) that opens a card under the name: both sides'
+   pages in two columns, each under the side's name with a short line ("by way of") over it. In the middle layouts the
+   arrow hangs off the name's end, so the name stays centred. */
+.t-header-drop-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-header-drop-menu {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.t-header-drop-button {
+  --drop-button: 32px;
+  display: inline-grid;
+  place-items: center;
+  width: var(--drop-button);
+  height: var(--drop-button);
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-header-drop-button {
+  margin-right: calc(-6px - var(--drop-button));
+}
+
+.t-header-drop-button:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.t-header-drop-button svg {
+  width: 55%;
+  height: 55%;
+}
+
+.t-header-drop-chevron {
+  transition: transform 0.2s ease;
+}
+
+.t-header-drop-menu[data-open] .t-header-drop-chevron {
+  transform: rotate(180deg);
+}
+
+/* Larger by the big name, and back with it as the header shrinks. */
+.t-header[data-layout="big"] .t-header-drop-button {
+  --drop-button: clamp(32px, 2.6vw, 44px);
+}
+
+:root:not([data-se-mode="capture"]) .t-header[data-layout="big"][data-sticky][data-stuck] .t-header-drop-button {
+  --drop-button: 32px;
+}
+
+/* From the name itself: the whole name is the button, with a small arrow after it in step with its size, hanging off
+   its end in the middle layouts so the name stays centred. */
+.t-header-drop-trigger {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.t-header[data-layout="big"] .t-header-drop-trigger {
+  font-size: clamp(22px, 3.6vw, 56px);
+}
+
+:root:not([data-se-mode="capture"]) .t-header[data-layout="big"][data-sticky][data-stuck] .t-header-drop-trigger {
+  font-size: 22px;
+}
+
+.t-header-drop-trigger .t-header-drop-chevron {
+  --chevron: max(16px, 0.42em);
+  flex: none;
+  width: var(--chevron);
+  height: var(--chevron);
+  margin-left: 0.25em;
+}
+
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-header-drop-trigger .t-header-drop-chevron {
+  margin-right: calc(-0.25em - var(--chevron));
+}
+
+/* In the side's colours (not white or black over a photo) and the UI type; under the name, from its left edge, or
+   centred under it in the middle layouts. The two columns are as wide as each other. */
+.t-header-drop {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  width: max-content;
+  min-width: min(280px, calc(100vw - 2 * var(--gutter)));
+  max-width: calc(100vw - 2 * var(--gutter));
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.22);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.3;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+}
+
+.t-header:is([data-layout="center"], [data-layout="big"]) .t-header-drop {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.t-header-drop[hidden] {
+  display: none;
+}
+
+.t-header-drop-side {
+  min-width: 0;
+}
+
+/* The side's name, linking to its home page, "by way of" small and italic over it. */
+.t-header-drop-lead {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.2;
+}
+
+.t-header-drop-name {
+  display: block;
+  font-size: 22px;
+}
+
+.t-header-drop-pages {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+/* Padded past 24px tall, the padding hanging into the card's own. */
+.t-header-drop :is(.t-header-drop-head, .t-header-drop-pages a) {
+  display: block;
+  margin-inline: -10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.t-header-drop :is(.t-header-drop-head, .t-header-drop-pages a):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.t-header-drop :focus-visible {
+  outline-color: currentColor;
+}
+
 /* ------------------------------------------------------------------ Photo gate */
 
 /* One photo with both sides over it. Pointing at a side (or tabbing to it) fades in its own photo. */
@@ -2823,6 +3006,185 @@ a:hover > .t-arrow,
   text-decoration: none;
 }
 
+/* Each side's pages in a drop menu (GateMenu): an arrow by the name, hung off its end so the name stays centred,
+   opens them above it (the names sit low on the photo) on a dark card, so they read on any photo (about 6:1 at
+   worst, white on 88% black). Its padding below bridges the gap to the name, so a pointer reaching for it keeps it
+   open. Pages in the names' serif, as in the list. */
+.t-gate-menu {
+  --accent: #fff;
+}
+
+.t-gate-menu-button {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 -38px 0 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.t-gate-menu-button:hover {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.t-gate-menu-button svg {
+  width: 18px;
+  height: 18px;
+  transition: transform 0.2s ease;
+}
+
+.t-gate-menu[data-open] .t-gate-menu-button svg {
+  transform: rotate(180deg);
+}
+
+.t-gate-menu-pop {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  z-index: 2;
+  padding-bottom: 12px;
+  transform: translateX(-50%);
+}
+
+.t-gate-menu-pop[hidden] {
+  display: none;
+}
+
+.t-gate-menu-list {
+  display: grid;
+  gap: 2px;
+  min-width: 160px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 8px;
+  background: rgb(10 10 10 / 0.88);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-transform: none;
+  list-style: none;
+  animation: t-gate-menu-in 0.16s ease-out;
+}
+
+.t-gate-menu-list a {
+  display: block;
+  padding: 8px 16px;
+  border-radius: 5px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.t-gate-menu-list a:hover,
+.t-gate-menu-list a:focus-visible {
+  background: rgb(255 255 255 / 0.12);
+}
+
+@keyframes t-gate-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-gate-menu-list {
+    animation: none;
+  }
+}
+
+/* The whole landing, one screen (data-foot): the photo fills exactly what the screen shows (a phone's with its bars
+   too, so nothing waits under them), the names a little higher, and the social links and note in a small line along
+   the bottom. The shade is deeper and taller, set in pixels so a short screen gets it wherever the words are: white
+   type reads on a bright photo (WCAG 1.4.3, about 5:1 for the small type and 4:1 for the names over the boat photo).
+   Text zoomed past what fits makes it longer, to scroll, rather than cut anything off. Focus rings white, as the type. */
+.t-gate[data-foot] {
+  --accent: #fff;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: calc(100svh - var(--float-room, 0px));
+}
+
+/* Under a header that holds its place in the page, the rest of the screen. */
+.t-site:has(.t-header-space, .t-header:not([data-overlay])) .t-gate[data-foot] {
+  min-height: calc(100svh - var(--header-height, 73px) - var(--float-room, 0px));
+}
+
+.t-gate[data-foot] .t-gate-scrim {
+  background: linear-gradient(to top, rgb(0 0 0 / 0.85), rgb(0 0 0 / 0.82) 160px, rgb(0 0 0 / 0.72) 320px, rgb(0 0 0 / 0) 640px);
+}
+
+.t-gate[data-foot] .t-gate-choices {
+  padding-bottom: clamp(24px, 6svh, 72px);
+}
+
+.t-gate-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 32px;
+  width: 100%;
+  padding: 0 var(--gutter) max(clamp(12px, 2.5svh, 24px), env(safe-area-inset-bottom));
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-style: var(--ui-style, normal);
+  font-weight: var(--ui-weight);
+  line-height: 1.5;
+  letter-spacing: var(--ui-tracking);
+}
+
+.t-gate-social {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+  margin: 0;
+  padding: 0;
+  text-transform: var(--ui-case);
+  list-style: none;
+}
+
+/* At least 24px tall to press (WCAG 2.5.8). */
+.t-gate-social a {
+  display: inline-block;
+  padding-block: 3px;
+  text-decoration: none;
+}
+
+.t-gate-social a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.t-gate-note {
+  margin: 0;
+}
+
+/* On a phone, centred under the names: the links, then the note. */
+@media (max-width: 640px) {
+  .t-gate-foot {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .t-gate-social {
+    justify-content: center;
+    gap: 0 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .t-gate-photo[data-side] {
     transition: none;
@@ -2917,6 +3279,634 @@ a:hover > .t-arrow,
 .t-plain-note {
   margin: 0 0 0 auto;
   opacity: 0.75;
+}
+
+/* ------------------------------------------------------------------ Name with callouts */
+
+/* One screen: the name across it, and around it the callouts. Each is a box from its link to the name, with the line
+   drawn corner to corner across it; every size follows the name's, so they keep their places at any width. FitName
+   sets --fit-size; until then the width is a guess. The name also stays within a share of the screen's height. */
+.t-callouts {
+  --name-size: min(var(--fit-size, 10.5vw), 24svh);
+  --reach-x: calc(var(--name-size) * 0.62);
+  --reach-y: calc(var(--name-size) * 0.56);
+  --callout-gap: calc(var(--name-size) * 0.1);
+  --label-size: max(16px, calc(var(--name-size) * 0.2));
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: clamp(56px, 7vw, 96px) var(--gutter);
+  /* Nothing in it can widen the page (and with it a Figma copy past the background). */
+  overflow-x: clip;
+  /* A Figma copy places its centred text by the middle and its right-set labels by their ends (see svg.ts). */
+  --se-figma-anchor: on;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.t-callouts-map {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+
+/* Room above and below the name for the callouts. */
+.t-callouts-name-box {
+  position: relative;
+  margin-block: calc(var(--reach-y) + var(--callout-gap) + var(--label-size) * 1.6);
+}
+
+/* Evenly spaced letters rather than the style's tracking: Figma may set a pasted name without it, and so wider. */
+.t-callouts-name {
+  width: max-content;
+  margin: 0;
+  font-size: var(--name-size);
+  letter-spacing: 0;
+  /* No change on the page (the box is as wide as the name); a Figma copy places the name by its middle. */
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* "By way of" just over the name, in italics, its words spaced out. */
+.t-callouts-lead {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--name-size) * 0.04);
+  left: 0;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: calc(var(--name-size) * 0.22);
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.1;
+  text-align: center;
+  word-spacing: 2.6em;
+}
+
+.t-callouts-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each box's corner on the name: on the first side's word on the left, the second's on the right. */
+.t-callout {
+  position: absolute;
+  width: var(--reach-x);
+  height: var(--reach-y);
+}
+
+.t-callout[data-at$="left"] {
+  right: 71%;
+}
+
+.t-callout[data-at$="right"] {
+  left: 72%;
+}
+
+.t-callout[data-at^="top"] {
+  bottom: calc(100% + var(--callout-gap));
+}
+
+.t-callout[data-at^="bottom"] {
+  top: calc(100% + var(--callout-gap));
+}
+
+.t-callout-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  opacity: 0.7;
+  pointer-events: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  transition:
+    opacity 0.2s ease,
+    stroke 0.2s ease;
+}
+
+/* The link past the far end of its line, its inner edge just over the line's end. */
+.t-callout-label {
+  position: absolute;
+  font-family: var(--font-display);
+  font-size: var(--label-size);
+  font-weight: var(--display-weight);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+/* Each label kept by the edge nearest its line (text-align changes nothing on the page, but a Figma copy places the
+   label by that edge). */
+.t-callout[data-at$="left"] .t-callout-label {
+  right: calc(100% - 0.6em);
+  text-align: right;
+}
+
+.t-callout[data-at$="right"] .t-callout-label {
+  left: calc(100% - 0.6em);
+  text-align: left;
+}
+
+.t-callout[data-at^="top"] .t-callout-label {
+  bottom: calc(100% + 0.45em);
+}
+
+.t-callout[data-at^="bottom"] .t-callout-label {
+  top: calc(100% + 0.45em);
+}
+
+.t-callout-label:is(:hover, :focus-visible) {
+  color: var(--accent-text);
+}
+
+.t-callout-label:is(:hover, :focus-visible) + .t-callout-line {
+  opacity: 1;
+  stroke: var(--accent-text);
+}
+
+.t-callouts .t-callouts-corner {
+  position: absolute;
+  top: clamp(16px, 2.2vw, 28px);
+  right: var(--gutter);
+  padding: 4px 0;
+  color: var(--accent-text);
+  font-family: var(--font-ui);
+  font-size: clamp(14px, 1.15vw, 18px);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.t-callouts .t-callouts-corner:hover {
+  color: var(--fg);
+}
+
+/* A phone: no lines; the line over the name in its place, and the links under the name in two columns, the first
+   side's on the left and the second's on the right. */
+@media (max-width: 700px) {
+  .t-callouts-name-box {
+    margin-block: 0;
+  }
+
+  .t-callouts-lead {
+    position: static;
+    margin-bottom: 0.5em;
+    font-size: 17px;
+    word-spacing: 1.2em;
+  }
+
+  .t-callouts-links {
+    display: grid;
+    grid-template-rows: auto auto;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: column;
+    gap: 8px 24px;
+    margin-top: 36px;
+  }
+
+  .t-callout {
+    position: static;
+    width: auto;
+    height: auto;
+  }
+
+  .t-callout[data-at$="right"] {
+    text-align: right;
+  }
+
+  .t-callout-label {
+    position: static;
+    display: inline-block;
+    padding-block: 4px;
+    font-size: 20px;
+  }
+
+  .t-callout-line {
+    display: none;
+  }
+}
+
+/* The chart look: the photo filling the screen, faint, and over it faint lines (Chart.tsx), a globe with a compass's
+   ticks in the colour set's accent and perspective lines in its second accent, with a thin frame and small marks on
+   its corners. The type is ringed in the page's colour so it reads over the photo. The lines cover the screen from
+   its middle as the photo does. */
+.t-callouts[data-look="chart"] {
+  --chart-ink: var(--accent);
+  --chart-gold: var(--color-second-accent, #c9973d);
+  --mark-size: clamp(16px, 1.6vw, 24px);
+  --mark-inset: clamp(14px, 2vw, 32px);
+  isolation: isolate;
+}
+
+.t-callouts-plate {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.t-callouts-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.25;
+}
+
+.t-callouts-chart {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.55;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--chart-ink);
+  stroke-width: 1;
+}
+
+.t-callouts-chart .t-chart-gold {
+  opacity: 0.8;
+  stroke: var(--chart-gold);
+}
+
+.t-callouts-chart .t-chart-faint {
+  opacity: 0.5;
+}
+
+/* Through the corner marks' middles. */
+.t-chart-frame {
+  position: absolute;
+  inset: calc(var(--mark-inset) + var(--mark-size) / 2);
+  border: 1px solid var(--chart-ink);
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.t-chart-mark {
+  position: absolute;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  opacity: 0.6;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--chart-ink);
+  stroke-width: 1;
+}
+
+.t-chart-mark[data-at^="top"] {
+  top: var(--mark-inset);
+}
+
+.t-chart-mark[data-at^="bottom"] {
+  bottom: var(--mark-inset);
+}
+
+.t-chart-mark[data-at$="left"] {
+  left: var(--mark-inset);
+}
+
+.t-chart-mark[data-at$="right"] {
+  right: var(--mark-inset);
+}
+
+/* A ring of the page's colour round each letter (drawn under it), as a map rings its names. */
+.t-callouts[data-look="chart"] :is(.t-callouts-name, .t-callout-label) {
+  -webkit-text-stroke: 0.08em var(--bg);
+  paint-order: stroke fill;
+}
+
+.t-callouts[data-look="chart"] .t-callouts-lead {
+  -webkit-text-stroke: 0.2em var(--bg);
+  paint-order: stroke fill;
+}
+
+.t-callouts[data-look="chart"] .t-callout-line {
+  stroke: var(--chart-ink);
+  stroke-width: 1;
+}
+
+/* The small link inside the frame, clear of the top right mark. */
+.t-callouts[data-look="chart"] .t-callouts-corner {
+  top: calc(var(--mark-inset) + var(--mark-size) / 2 + 10px);
+  right: calc(var(--mark-inset) + var(--mark-size) + 12px);
+}
+
+/* The chart, animated: the lines draw themselves in once as the page opens (all within about 3 seconds), then the
+   globe keeps turning, which the button pauses (WCAG 2.2.2). Only the decoration moves: the name and links are there
+   from the start. Each drawing holds only while its animation runs (fill-mode backwards), so a Figma copy, which
+   ends the animations, gets the still lines. Visitors who ask for less motion see it still, without the button. */
+@media (prefers-reduced-motion: no-preference) {
+  .t-callouts[data-motion] .t-callouts-photo {
+    animation: chart-fade 1.6s ease-out backwards;
+  }
+
+  .t-callouts[data-motion] .t-chart-frame {
+    animation: chart-fade 0.8s ease-out 0.2s backwards;
+  }
+
+  .t-callouts[data-motion] .t-chart-mark {
+    animation: chart-mark 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s backwards;
+  }
+
+  .t-callouts[data-motion] .t-chart-mark[data-at="top-right"] {
+    animation-delay: 0.4s;
+  }
+
+  .t-callouts[data-motion] .t-chart-mark[data-at="bottom-left"] {
+    animation-delay: 0.5s;
+  }
+
+  .t-callouts[data-motion] .t-chart-mark[data-at="bottom-right"] {
+    animation-delay: 0.6s;
+  }
+
+  .t-callouts[data-motion] .t-chart-circle {
+    animation: chart-draw 1.4s ease-in-out 0.4s backwards;
+  }
+
+  .t-callouts[data-motion] .t-chart-ticks {
+    animation: chart-draw 1s linear 1.2s backwards;
+  }
+
+  .t-callouts[data-motion] .t-chart-parallels {
+    animation: chart-draw 0.9s ease-out 1.3s backwards;
+  }
+
+  /* Each meridian sweeps from facing the viewer to edge on and back every 30 seconds, from where it rests. */
+  .t-callouts[data-motion] .t-chart-meridian {
+    animation:
+      chart-draw 0.9s ease-out 1.4s backwards,
+      chart-turn 30s linear -2.5s infinite;
+  }
+
+  .t-callouts[data-motion] .t-chart-meridian[data-turn="1"] {
+    animation-delay: 1.5s, -12.5s;
+  }
+
+  .t-callouts[data-motion] .t-chart-meridian[data-turn="2"] {
+    animation-delay: 1.6s, -22.5s;
+  }
+
+  .t-callouts[data-motion][data-paused] .t-chart-meridian {
+    animation-play-state: running, paused;
+  }
+
+  /* Interactive, the script turns the globe (and pauses it): here the meridians are only drawn in. */
+  .t-callouts[data-motion][data-interactive] .t-chart-meridian {
+    animation-name: chart-draw;
+  }
+
+  .t-callouts[data-motion] .t-chart-gold {
+    animation: chart-draw 1.6s ease-in-out 1.5s backwards;
+  }
+
+  .t-callouts[data-motion] .t-chart-places {
+    animation: chart-fade 0.6s ease-out 1.8s backwards;
+  }
+
+  .t-callouts[data-motion] .t-callouts-leaders {
+    animation: chart-fade 0.7s ease-out 2s backwards;
+  }
+
+  /* Each callout's line grows from the name out to its link. */
+  .t-callouts[data-motion] .t-callout-line {
+    animation: chart-reveal 0.7s ease-out 2s backwards;
+  }
+
+  .t-callouts[data-motion] .t-callout[data-at="top-left"] .t-callout-line {
+    --reveal-from: inset(100% 0 0 100%);
+  }
+
+  .t-callouts[data-motion] .t-callout[data-at="bottom-left"] .t-callout-line {
+    --reveal-from: inset(0 0 100% 100%);
+    animation-delay: 2.1s;
+  }
+
+  .t-callouts[data-motion] .t-callout[data-at="top-right"] .t-callout-line {
+    --reveal-from: inset(100% 100% 0 0);
+    animation-delay: 2.2s;
+  }
+
+  .t-callouts[data-motion] .t-callout[data-at="bottom-right"] .t-callout-line {
+    --reveal-from: inset(0 100% 100% 0);
+    animation-delay: 2.3s;
+  }
+}
+
+@keyframes chart-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes chart-mark {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
+}
+
+/* Lines drawn as one length (pathLength 1), from their start. */
+@keyframes chart-draw {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes chart-reveal {
+  from {
+    clip-path: var(--reveal-from);
+  }
+}
+
+/* A meridian's width over half a turn (300px: the globe's radius in Chart.tsx), eased like a cosine: narrowing slowly,
+   then quickly to edge on, then widening quickly, then slowly. */
+@keyframes chart-turn {
+  0% {
+    rx: 300px;
+    animation-timing-function: cubic-bezier(0.12, 0, 0.39, 0);
+  }
+
+  50% {
+    rx: 1px;
+    animation-timing-function: cubic-bezier(0.61, 1, 0.88, 1);
+  }
+
+  100% {
+    rx: 300px;
+  }
+}
+
+/* The chart, interactive (ChartPointer): a crosshair for a cursor, and dragging turns the globe; vertical swipes still
+   scroll. The plotting cursor is drawn on a picture like the chart's, over it and under the words. */
+.t-callouts[data-interactive] {
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.t-callouts[data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.t-callouts-plot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--chart-ink);
+  stroke-width: 1;
+}
+
+.t-plot-cross {
+  opacity: 0.22;
+}
+
+.t-plot-bearing {
+  opacity: 0.45;
+  stroke-dasharray: 4 6;
+}
+
+.t-plot-dot {
+  fill: var(--bg);
+  stroke-width: 1.2;
+}
+
+.t-plot-readout {
+  fill: var(--chart-ink);
+  stroke: none;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* The callouts' places on the globe: a dot in a ring, fainter round the back. The place of the link pointed at (or
+   reached with the keyboard) has a wider ring and its link's name beside it. */
+.t-chart-place-ring {
+  transition:
+    r 0.3s ease,
+    stroke-width 0.3s ease;
+}
+
+.t-chart-place-dot {
+  fill: var(--chart-ink);
+  stroke: none;
+}
+
+.t-chart-place {
+  transition: opacity 0.3s ease;
+}
+
+.t-chart-place[data-back] {
+  opacity: 0.35;
+}
+
+.t-chart-place[data-active] .t-chart-place-ring {
+  r: 15px;
+  stroke-width: 1.6;
+}
+
+.t-chart-place-name {
+  fill: var(--chart-ink);
+  stroke: none;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-chart-place,
+  .t-chart-place-ring {
+    transition: none;
+  }
+}
+
+/* Interactive, each callout's line runs from its link to its place on the globe, following it round (ChartPointer
+   draws them, over the chart and under the words), dashed and fainter while the place is round the back. They take
+   over from the lines to the name once drawn (data-leading); a phone has neither. */
+.t-callouts-leaders {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--chart-ink);
+  stroke-width: 1;
+}
+
+.t-callouts-leaders path {
+  opacity: 0.7;
+  transition:
+    opacity 0.2s ease,
+    stroke 0.2s ease,
+    stroke-width 0.2s ease;
+}
+
+.t-callouts-leaders path[data-back] {
+  opacity: 0.4;
+  stroke-dasharray: 3 5;
+}
+
+.t-callouts-leaders path[data-active] {
+  opacity: 1;
+  stroke: var(--accent-text);
+  stroke-width: 1.5;
+  stroke-dasharray: none;
+}
+
+.t-callouts[data-leading] .t-callout-line {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .t-callouts-leaders {
+    display: none;
+  }
+}
+
+/* Inside the frame, just over its bottom edge, in the middle. */
+.t-chart-pause {
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--mark-inset) + var(--mark-size) / 2 + 10px);
+  left: 0;
+  width: max-content;
+  margin-inline: auto;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--chart-ink) 45%, transparent);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.t-chart-pause:hover {
+  border-color: var(--chart-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-chart-pause {
+    display: none;
+  }
 }
 
 /* ------------------------------------------------------------------ Sailing intro */
@@ -3606,6 +4596,478 @@ a:hover > .t-arrow,
   }
 }
 
+/* ------------------------------------------------------------------ Marketplace */
+
+.t-market {
+  position: relative;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* Closed: the words in the middle. */
+.t-market[data-status="closed"] {
+  display: grid;
+  place-items: center;
+  padding: clamp(56px, 8vw, 120px) var(--gutter);
+  overflow: hidden;
+  text-align: center;
+}
+
+/* Over its photo (across the screen, or in a frame), darkened (black at 60%) so white type reads over any photo; the
+   buttons are white with black type. */
+.t-market[data-layout="screen"],
+.t-market[data-layout="framed"] .t-market-picture {
+  --accent: #fff;
+  --accent-text: #fff;
+  --on-accent: #000;
+  --muted: #fff;
+  background: var(--dark);
+  color: #fff;
+}
+
+.t-market[data-layout="screen"] {
+  min-height: 100svh;
+}
+
+/* In a frame: the photo inside a thin rule, a margin of the page's colour between them and around it. */
+.t-market[data-layout="framed"] {
+  padding: clamp(20px, 3vw, 48px) var(--gutter);
+}
+
+.t-market-frame {
+  width: 100%;
+  padding: clamp(8px, 1vw, 14px);
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+}
+
+.t-market[data-layout="framed"] .t-market-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: min(80svh, 860px);
+  padding: clamp(48px, 7vw, 112px) clamp(20px, 4vw, 64px);
+  overflow: hidden;
+}
+
+/* Beside: the photo filling one half, the words in the other in the page's colours. On a phone, the photo on top. */
+.t-market[data-layout="beside"] {
+  grid-template-columns: 1fr 1fr;
+  place-items: stretch;
+  min-height: min(92svh, 980px);
+  padding: 0;
+}
+
+.t-market[data-layout="beside"] .t-market-picture {
+  position: relative;
+  min-height: 420px;
+}
+
+.t-market[data-layout="beside"] .t-market-closed {
+  align-self: center;
+  justify-self: center;
+  width: min(calc(100% - 2 * var(--gutter)), 520px);
+  margin-block: clamp(56px, 8vw, 120px);
+}
+
+.t-market[data-layout="beside"] .t-market-message {
+  max-width: 14ch;
+  font-size: calc(var(--scale) * clamp(32px, 4vw, 60px));
+}
+
+@media (max-width: 720px) {
+  .t-market[data-layout="beside"] {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .t-market[data-layout="beside"] .t-market-picture {
+    min-height: 0;
+    aspect-ratio: 4 / 5;
+  }
+}
+
+/* Without one: the page's own colours, more room around fewer, smaller words. */
+.t-market[data-status="closed"][data-plain] {
+  padding-block: clamp(96px, 13vw, 184px);
+}
+
+.t-market[data-plain] .t-market-message {
+  max-width: 20ch;
+  font-size: calc(var(--scale) * clamp(28px, 3.4vw, 44px));
+}
+
+.t-market-photo,
+.t-market-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.t-market .t-market-photo {
+  object-fit: cover;
+  object-position: 50% 45%;
+}
+
+.t-market-shade {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.t-market-closed {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: clamp(20px, 3vw, 32px);
+  width: min(100%, 560px);
+}
+
+.t-market-heading {
+  margin: 0;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.t-market-message {
+  margin: 0;
+  font-size: calc(var(--scale) * clamp(40px, 5.6vw, 80px));
+}
+
+/* The next drop: its date, then the time left, big, with the pause button under it. */
+.t-countdown {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+.t-countdown p {
+  margin: 0;
+}
+
+.t-countdown-date {
+  font-size: 15px;
+}
+
+.t-countdown-label {
+  margin-right: 6px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.t-countdown-clock {
+  display: flex;
+  gap: clamp(16px, 2.6vw, 32px);
+}
+
+.t-countdown-unit {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.t-countdown-number {
+  font-size: clamp(36px, 4.6vw, 64px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.t-countdown-name {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.t-countdown-pause,
+.t-market-access-toggle {
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 60%, transparent);
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.t-countdown-now {
+  font-size: 18px;
+}
+
+/* The email and the password: the field and its button on one line. */
+.t-market-signup {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+.t-market-note {
+  max-width: 36ch;
+  margin: 0;
+  font-size: 16px;
+}
+
+.t-market-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+  width: min(100%, 420px);
+  text-align: left;
+}
+
+.t-market[data-layout="screen"] .t-field input,
+.t-market[data-layout="framed"] .t-field input {
+  border-bottom-color: #fff;
+  color: #fff;
+}
+
+.t-market-form .t-form-notice {
+  color: inherit;
+}
+
+.t-market-access {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: 100%;
+}
+
+/* Open: the heading, then the drops, newest first. */
+.t-market[data-status="open"] {
+  padding: var(--space) 0;
+}
+
+.t-market-head,
+.t-market[data-look="store"] .t-drop,
+.t-market[data-look="artist"] .t-drop-products {
+  max-width: calc(var(--max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.t-market-head {
+  display: grid;
+  gap: 14px;
+  margin-bottom: clamp(32px, 4vw, 56px);
+}
+
+.t-market-intro {
+  max-width: 52ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.t-drops {
+  display: grid;
+  gap: clamp(64px, 9vw, 128px);
+}
+
+.t-drop-title,
+.t-drop-line {
+  margin: 0;
+}
+
+.t-drop-line {
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+.t-drop-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 4px 0;
+  color: inherit;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.t-drop-shade {
+  display: none;
+}
+
+/* Products: the photo on white (product shots are), a second photo when pointed at, and a tag if limited or sold out. */
+.t-drop-products {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.t-product-media {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: #fff;
+}
+
+.t-product-media img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.t-product-back {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.t-product:hover .t-product-back {
+  opacity: 1;
+}
+
+.t-product-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 8px;
+  background: #000;
+  color: #fff;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.t-product-name,
+.t-product-price {
+  margin: 0;
+}
+
+.t-product-name {
+  margin-top: 12px;
+}
+
+.t-product-price {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+/* As a store: each drop's name and photo on the left, staying in view, beside a grid of its products in small
+   capitals, as a merch store's collection; one column on a phone. */
+.t-market[data-look="store"] .t-drop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(24px, 3vw, 48px);
+}
+
+.t-market[data-look="store"] .t-drop-banner {
+  position: sticky;
+  top: calc(var(--header-height, 73px) + 16px);
+  display: grid;
+  gap: 20px;
+}
+
+.t-market[data-look="store"] .t-drop-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.t-market[data-look="store"] .t-drop-title {
+  font-size: clamp(26px, 3vw, 44px);
+  text-transform: uppercase;
+}
+
+.t-market[data-look="store"] .t-drop-products {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 16px;
+}
+
+.t-market[data-look="store"] :is(.t-product-name, .t-product-price) {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* As an artist page: everything in lowercase; each drop's photo runs across the screen, most of it tall, with the
+   drop's name big over its foot (a shade under the words keeps white type readable), then its products, large. */
+.t-market[data-look="artist"] {
+  text-transform: lowercase;
+}
+
+.t-market[data-look="artist"] .t-drop-banner {
+  --accent: #fff;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: 85svh;
+  padding: clamp(24px, 4vw, 56px) var(--gutter);
+  overflow: hidden;
+  background: var(--dark);
+  color: #fff;
+}
+
+.t-market[data-look="artist"] :is(.t-drop-photo, .t-drop-shade) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.t-market[data-look="artist"] .t-drop-photo {
+  object-fit: cover;
+}
+
+.t-market[data-look="artist"] .t-drop-shade {
+  display: block;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.78), rgb(0 0 0 / 0.66) 220px, rgb(0 0 0 / 0) 520px);
+}
+
+.t-market[data-look="artist"] .t-drop-words {
+  position: relative;
+  z-index: 1;
+  max-width: 900px;
+}
+
+.t-market[data-look="artist"] .t-drop-title {
+  font-size: calc(var(--scale) * clamp(44px, 7.2vw, 112px));
+}
+
+.t-market[data-look="artist"] .t-drop-line {
+  color: #fff;
+  font-size: 18px;
+}
+
+.t-market[data-look="artist"] .t-drop-products {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 48px 24px;
+  margin-top: clamp(32px, 4vw, 56px);
+}
+
+.t-market[data-look="artist"] .t-product-name {
+  font-size: 18px;
+}
+
+@media (max-width: 720px) {
+  .t-market[data-look="store"] .t-drop {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .t-market[data-look="store"] .t-drop-banner {
+    position: static;
+  }
+
+  .t-market[data-look="artist"] .t-drop-products {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-product-back {
+    transition: none;
+  }
+}
+
 /* ------------------------------------------------------------------ Cards: text on the photo, lead and list */
 
 .t-cards[data-overlay] .t-card,
@@ -3867,6 +5329,203 @@ a:hover > .t-arrow,
   .t-cards[data-layout="names"] > .t-names-photo {
     margin-bottom: 24px;
   }
+}
+
+/* Read out, not shown: e.g. a numbered index line's kicker, shown as its first letter. */
+.t-hidden-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ Cards: numbered index */
+
+/* One monospace line a card in columns, [ 001 ] TITLE [ K ] DETAILS, under a line of column names, between dotted
+   rules across the page. The line pointed at or tabbed to is a bar across the page in the accent colour, its type in
+   the background colour (cream on blue in Day, black on white, blue on white in Night), with the card's photo beside
+   it, over the empty right of the page. Lines wrap rather than cut a long title off. On a phone: the number, the title
+   and the details under it, no photo. */
+.t-cards[data-layout="numbered"] {
+  --index-inset: max(var(--gutter), calc((100% - var(--max)) / 2));
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+.t-index-head,
+.t-index-row {
+  display: grid;
+  grid-template-columns: 9ch minmax(0, 28ch) 7ch minmax(0, 30ch) minmax(0, 1fr);
+  column-gap: 2ch;
+  align-items: baseline;
+  padding: 7px var(--index-inset);
+}
+
+.t-index-head {
+  margin-bottom: clamp(20px, 3vw, 40px);
+  padding-bottom: 20px;
+  border-bottom: 1px dotted currentColor;
+}
+
+.t-index {
+  margin: 0;
+  padding: 0 0 clamp(24px, 4vw, 56px);
+  border-bottom: 1px dotted currentColor;
+  list-style: none;
+}
+
+.t-index-row {
+  position: relative;
+}
+
+.t-index-row:is(:hover, :focus-within) {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.t-index-title a {
+  text-decoration: none;
+}
+
+/* Its focus ring in the bar's type colour, not the bar's. */
+.t-index-row a:focus-visible {
+  outline-color: var(--bg);
+}
+
+.t-index-photo {
+  position: absolute;
+  top: 50%;
+  right: var(--index-inset);
+  z-index: 2;
+  width: clamp(220px, 26vw, 480px);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 0.2s ease;
+}
+
+.t-index-row:is(:hover, :focus-within) .t-index-photo {
+  opacity: 1;
+}
+
+/* Or the whole card (preview "card"), as in the newsstand: photo, kicker, title and text, on the page's background
+   with a soft shadow, so it reads over the bar crossing behind it. It hangs down from a line in the list's first half
+   and rises from one in its second (data-half), so it stays within the list. In the cards' own type and colours, not
+   the index's monospace capitals or the bar's. */
+.t-index-card {
+  position: absolute;
+  right: var(--index-inset);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: clamp(240px, 22vw, 340px);
+  padding: 12px 12px 18px;
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.18);
+  font-family: var(--font-body);
+  font-size: 16px;
+  letter-spacing: normal;
+  line-height: 1.5;
+  text-transform: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.t-index-row[data-half="top"] .t-index-card {
+  top: -12px;
+}
+
+.t-index-row[data-half="bottom"] .t-index-card {
+  bottom: -12px;
+}
+
+.t-index-row:is(:hover, :focus-within) .t-index-card {
+  opacity: 1;
+}
+
+.t-index-card > .t-card-media,
+.t-index-card-body,
+.t-index-card :is(.t-kicker, .t-card-title, .t-card-text) {
+  display: block;
+}
+
+.t-index-card .t-kicker {
+  margin: 0 0 10px;
+}
+
+@media (max-width: 900px) {
+  /* Beats .t-site img. */
+  .t-cards .t-index-photo,
+  .t-cards .t-index-card {
+    display: none;
+  }
+
+  .t-index-head,
+  .t-index-row {
+    grid-template-columns: 9ch minmax(0, 1fr) 5ch;
+  }
+
+  .t-index-meta {
+    grid-column: 2 / -1;
+  }
+
+  .t-index-head > :last-child {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ Cards: newsstand */
+
+/* A button for each kicker above the grid (CardFilters), in the labels' type; the one showing is underlined. A card
+   filtered out is hidden (the cards are flex, so [hidden] needs saying). */
+.t-cards > .t-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 0 max(var(--gutter), calc((100% - var(--max)) / 2)) clamp(24px, 3vw, 40px);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-style: var(--ui-style, normal);
+  font-weight: var(--ui-weight);
+  letter-spacing: var(--ui-tracking);
+  text-transform: var(--ui-case);
+}
+
+.t-filter {
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.t-filter:hover {
+  border-bottom-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+
+.t-filter[aria-pressed="true"] {
+  border-bottom-color: currentColor;
+}
+
+.t-cards .t-card[hidden] {
+  display: none;
 }
 
 /* ------------------------------------------------------------------ Mockup note */

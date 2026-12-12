@@ -3,6 +3,7 @@ import {
   defaultValue,
   fieldAtPath,
   fieldLabel,
+  isArchived,
   isRecord,
   itemLabel,
   newId,
@@ -90,7 +91,9 @@ export function pageProblem(content: RawContent, key: string | null, label: stri
   if (!label.trim()) return "Give the page a name.";
   const clean = normalizePath(path);
   if (!clean) return "Give the page an address, like /about. (/edit and /api are Site Editor's.)";
-  const clash = Object.entries(content.pages).find(([other, page]) => other !== key && page.path === clean);
+  // An archived page isn't on the site, so its address is free for another (and it can have a live page's).
+  const archived = key !== null && isArchived(content.pages[key]);
+  const clash = archived ? undefined : Object.entries(content.pages).find(([other, page]) => other !== key && !isArchived(page) && page.path === clean);
   if (clash) return `${clash[1].label ?? clash[0]} is already at ${clean}.`;
   return null;
 }
@@ -116,21 +119,69 @@ export function updatePage(content: RawContent, key: string, changes: { label?: 
   return { ...content, pages: { ...content.pages, [key]: next } };
 }
 
-/** Moves a page up (-1) or down (1) in the list. */
+/** Moves a page up (-1) or down (1) in the list: past the next page on the site, or the next archived one if it's archived. */
 export function movePage(content: RawContent, key: string, delta: number): RawContent {
   const keys = Object.keys(content.pages);
   const from = keys.indexOf(key);
-  const to = from + delta;
-  if (from < 0 || to < 0 || to >= keys.length) return content;
+  if (from < 0) return content;
+  const archived = isArchived(content.pages[key]);
+  const step = Math.sign(delta);
+  let to = from;
+  for (let left = Math.abs(delta); left > 0; left--) {
+    let next = to + step;
+    while (next >= 0 && next < keys.length && isArchived(content.pages[keys[next]!]) !== archived) next += step;
+    if (next < 0 || next >= keys.length) break;
+    to = next;
+  }
+  if (to === from) return content;
   keys.splice(to, 0, keys.splice(from, 1)[0]!);
   return { ...content, pages: Object.fromEntries(keys.map((entry) => [entry, content.pages[entry]!])) };
 }
 
-/** Deletes pages, keeping at least one. */
+/** Whether the pages would leave the site without one: a site needs at least one page that isn't archived. */
+const leavesNone = (content: RawContent, keys: readonly string[]) => {
+  const going = new Set(keys);
+  return !Object.entries(content.pages).some(([key, page]) => !going.has(key) && !isArchived(page));
+};
+
+/** Deletes pages, keeping at least one on the site. */
 export function deletePages(content: RawContent, keys: readonly string[]): RawContent {
+  if (leavesNone(content, keys)) return content;
   const gone = new Set(keys);
-  const left = Object.entries(content.pages).filter(([key]) => !gone.has(key));
-  return left.length ? { ...content, pages: Object.fromEntries(left) } : content;
+  return { ...content, pages: Object.fromEntries(Object.entries(content.pages).filter(([key]) => !gone.has(key))) };
+}
+
+/**
+ * Archives pages: they stay in the content, with their sections, name and address, and in the editor (Pages →
+ * Archived), but they're off the site. At least one page stays on the site.
+ */
+export function archivePages(content: RawContent, keys: readonly string[]): RawContent {
+  if (leavesNone(content, keys)) return content;
+  const going = new Set(keys);
+  return { ...content, pages: Object.fromEntries(Object.entries(content.pages).map(([key, page]) => [key, going.has(key) ? { ...page, archived: true as const } : page])) };
+}
+
+/**
+ * Puts archived pages back on the site where they were in the list. One whose address a page on the site has
+ * taken since gets a number on the end (`moved`, to tell the person).
+ */
+export function restorePages(content: RawContent, keys: readonly string[]): { content: RawContent; moved: { key: string; path: string }[] } {
+  const back = new Set(keys.filter((key) => isArchived(content.pages[key])));
+  const taken = new Set(Object.entries(content.pages).flatMap(([key, page]) => (isArchived(page) || back.has(key) ? [] : [page.path])));
+  const moved: { key: string; path: string }[] = [];
+  const pages = Object.fromEntries(
+    Object.entries(content.pages).map(([key, page]) => {
+      if (!back.has(key)) return [key, page];
+      const { archived: _archived, ...rest } = page;
+      const wanted = page.path ?? `/${key.toLowerCase()}`;
+      let path = wanted;
+      for (let n = 2; taken.has(path); n++) path = `${wanted === "/" ? "/page" : wanted}-${n}`;
+      taken.add(path);
+      if (path !== page.path) moved.push({ key, path });
+      return [key, { ...rest, path }];
+    }),
+  );
+  return { content: { ...content, pages }, moved };
 }
 
 // ---------------------------------------------------------------------------

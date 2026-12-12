@@ -86,9 +86,18 @@ the knob in the middle, for a landing. It replaces the pill switch of the "Switc
 **Switch floating at the bottom:** with the header's "Switch floating at the bottom" on, the BOAT | BRIDGE pill leaves
 the menu and floats at the bottom centre of the screen, on phones too, in the page side's colours with a shadow. The
 footer gets room underneath so it's never covered. Copy for Figma shows it at the bottom of the first screen. A line
-above it ("Line above the floating switch", such as "by way of") sits right over the pill as plain text, with no card
+above it ("Line above the switch", such as "by way of") sits right over the pill as plain text, with no card
 behind it, inverting whatever is under it as the page scrolls, a playing film included: white on black, black on white,
 other colours as their opposites (in a Figma copy, which can't blend, it's in the side's text colour).
+
+**Drop-down menu:** with the header's Menu set to "A drop-down from an arrow by the name", the name stays as it is,
+a link to the home page, and an arrow beside it opens a card under it: both sides' pages in two columns, each under
+the side's name, which links to that side's home page, with the line above the switch ("by way of") small and italic
+over it. Pressing the arrow opens it (no hover); following a link, Escape, a click outside or focus leaving closes it.
+In the middle layouts the arrow hangs off the name's end, so the name stays centred. It's the only menu, on phones
+too: no other menu, Menu button or floating switch. "A drop-down from the name itself" opens the same card from the name: the whole name
+(emblem and all) is the button, with a small arrow after it, and no longer links to the home page, so it suits a
+landing that is the home page.
 
 **Line under the header:** the header's "Line underneath" (on unless turned off) draws a thin line along its bottom;
 turn it off for a header with nothing under it, such as one over a photo.
@@ -132,7 +141,8 @@ window or header changes size, when a photo fades in or out (such as a side's ph
 under it changes (another page, or sections edited) and once a page transition such as the glitch between the sides is
 over. Copy for Figma waits for photos, so copies get the same colours.
 
-Blocks: header (name on the left, in the middle, or big in the middle as a masthead), split, photo gate (one full-screen photo with both sides over it as the choice; pointing at a side fades in its own photo; a lead-in such as "by way of" over lowercase names makes the choice a phrase, under a header with the full name and no menu), sailing intro (the emblem rides the swell over the page until a click, scroll or eight seconds, then settles, flips like a coin and opens onto the page), plain landing (the name, one line, a link to each side and the email), emblem door, feature stack, mosaic (with a panel for each side among the stories if wanted: "by way of BOAT" on the left of a row of two near the top and "by way of BRIDGE" on the right of one further down, each in its side's colours with its tagline and pages, linking to its home page; they count as tiles, so the pattern runs on through them, and a tile left alone in a row of two at the end takes the whole row), mosaic by side (a half per side under a split hero, with rows across both), lead story, showcase, cover story, cards (also as a list with no photos, like an archive, or as big names with one photo beside them), statement, page
+Blocks: header (name on the left, in the middle, or big in the middle as a masthead), split, photo gate (one full-screen photo with both sides over it as the choice; pointing at a side fades in its own photo; a lead-in such as "by way of" over lowercase names makes the choice a phrase, under a header with the full name and no menu; it can be the whole landing, one screen that fills exactly what the screen shows, with the social links and footer note in a small line along its bottom under a deeper shade; each side's pages can wait in a drop menu by its name, opened by the arrow beside it, or by pointing with a mouse, above the name), sailing intro (the emblem rides the swell over the page until a click, scroll or eight seconds, then settles, flips like a coin and opens onto the page), plain landing (the name, one line, a link to each side and the email), name with callouts (one screen of type: the name across it, sized to fill the width, a line such as "By way of" over it in spaced italics, a link at each corner, the first side's on the left and the second's on the right, each with a thin line pointing to the name, and a small link in the top corner; on a phone the links sit under the name in two columns; or as a chart, the name over a photo that fills the screen, lighter (a light print, stippled say, reads best), with faint drafting lines over it, a globe round the name with a compass's ticks in the colour set's accent and perspective lines meeting on a horizon under the links in its second accent, and a thin frame with small crosshairs on its corners, animated if wanted (the lines draw themselves in as the page opens, within about 3 seconds, then the globe keeps turning, with a button to pause it; still for visitors who ask for less motion, and in Figma copies), and interactive if wanted (a plotting cursor follows the mouse with its bearing and distance from the globe's middle, the perspective lines' meeting point follows it along the horizon, dragging, with a finger too, turns the globe, and each link has a place on the globe that it turns to face, marked and named, while the link is pointed at or reached with the keyboard, its callout's line running from the link to that place and following it round); the lines are drawn to a 5:3 picture, so over a 5:3 photo they keep their places on it at any size), emblem door, feature stack, mosaic (with a panel for each side among the stories if wanted: "by way of BOAT" on the left of a row of two near the top and "by way of BRIDGE" on the right of one further down, each in its side's colours with its tagline and pages, linking to its home page; they count as tiles, so the pattern runs on through them, and a tile left alone in a row of two at the end takes the whole row), mosaic by side (a half per side under a split hero, with rows across both), lead story, showcase, marketplace (limited drops, each released with a film or an event: closed between drops, as one darkened photo filling the screen (or in a frame, a margin of the page around it, or filling half beside the words, which keep the page's colours) with "We'll be back soon.", the next drop's date in New York with a countdown to it that a button pauses, an email sign-up and an "Enter password" early-access field, neither connected yet, or with the photo removed, the
+same words plainly in the page's colours, a section rather than a whole screen, the message smaller; open, each drop newest first with its campaign photo, name, what it came out with and a link, then its products, each with a second photo shown when pointed at and tagged when limited or sold out, not linked yet; as a store, the drop's photo staying beside a grid of its products in small capitals, or as an artist page, the photo across the screen with the drop's name over it, in lowercase), cover story, cards (also as a list with no photos, like an archive, as big names with one photo beside them, as a numbered index, one monospace line a card, [ 001 ] TITLE [ K ] DETAILS, the line pointed at a bar in the accent colour with the photo, or the whole card as in the newsstand, beside it, or as a newsstand, the grid with a filter button for each kicker), statement, page
 title, photo, video (with an optional heading and a link beside it, such as the channel; or as a hero, filling the first screen with the film playing muted and looping behind its heading and caption, darkened, once the player says it's playing, over a poster that's zoomed the same (to crop a black frame) and shows alone with reduced motion, data saving, while editing and in Copy for Figma; Play opens the film with sound in a dialog, and a button pauses the film behind unless it's turned off, which fails WCAG 2.2.2), gallery, text, quote, facts, steps, big links, call to action, inquiry form, glitch emblem (the emblem in 3D: it tilts toward the cursor, spins when dragged, and glitches in red and cyan on a click or tap and on fast moves, and settles back to the plain emblem when left alone; still with reduced motion and in Copy for Figma; optionally over a background photo, darkened, the emblem white over it, and with words of its own, an eyebrow, a statement and a button, below or beside it, to make one hero section; and it can become the header's emblem, which the header leaves out while it shows in the page and glitches in, sliding from the left, once it's scrolled away behind the header, and back out when it's back in view), mockup note (a magenta FPO tag saying where motion, 3D or interaction would go) and footer (one band, or a
 half per side with or without a bar under it; a lead-in such as "by way of" can go over each side's name, and the taglines can be left out).
 A demo site can show every block in every style; client sites spread the same blocks into their schemas.
@@ -153,6 +163,17 @@ import { pageForPath, pageList } from "@jmonzone/site-editor";
 export const generateStaticParams = () => pageList(schema, content).map((page) => ({ slug: page.path.split("/").filter(Boolean) }));
 const key = pageForPath(schema, content, `/${slug.join("/")}`); // then content.pages[key].blocks
 ```
+
+**Archived pages:** the Pages window can archive pages (ticked, or one row's archive button): they get `archived: true`
+in `content.json`, keeping their name, address and sections, and leave the site, since `pageList` and `pageForPath`
+skip them (so they 404 and aren't built). They're listed under the rest, folded away as "Archived", to open (the
+page's panel says it's archived), restore or delete. An archived page's address is free for another page; restoring
+it while that address is taken gives it a number on the end, and says so. At least one page stays on the site.
+`pageList(schema, content, { withArchived: true })` lists them too, marked `archived`; `findPage` finds them.
+
+**Copying names:** each row in the Pages window, archived ones too, has a copy button for that page's name and
+address ("BOAT: Home 6 (/boat/home-6)"), which turns to a tick once copied; **Copy names** copies the ticked pages
+the same way, one a line, e.g. to mention in a prompt. Both work whether or not the pages are editable.
 
 **Page fields:** settings every page has, such as its colour set: `defineSite({ ..., pageFields: { colors: f.pick(…) } })`.
 Each page keeps them in `content.pages[key].settings`; the editor shows them under the page's name when nothing is
@@ -347,7 +368,14 @@ own below them. In content.json the section carries `"figmaOnly": true`; it surv
 and Export / Import.
 
 A headless Chromium renders `/edit/canvas?capture` with the draft, and
-[dom-to-svg](https://github.com/sourcegraph/dom-to-svg) turns it into SVG. The site needs
+[dom-to-svg](https://github.com/sourcegraph/dom-to-svg) turns it into SVG. Every font face the page's text uses is loaded before
+the page is measured, since Figma sets the text in the real fonts (a page laid out in a fallback face would paste at
+other widths). Figma has no word spacing, so in text spaced out with `word-spacing` each word is placed on its own. Figma also
+sets each line from where it starts, at its own widths; a block can ask (`--se-figma-anchor: on` in its CSS, as the
+name with callouts does) for its centred lines to be placed by their middle and right-set ones by their end, so they
+stay centred or flush right whatever width Figma gives them. Text strokes (`-webkit-text-stroke`) carry over too: one drawn
+under the letters (`paint-order: stroke`), a ring of the page's colour round type over a photo, say, becomes a stroked copy
+of the text beneath it, since Figma draws a text's stroke over its fill. The site needs
 `playwright-core` as a dev dependency, pinned to a version whose Chromium is installed (`npx playwright install
 chromium` otherwise). If the browser refuses the clipboard, the file downloads instead.
 

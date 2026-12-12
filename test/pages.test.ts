@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { editorReducer, initialState } from "../src/client/shell/state.js";
 import {
   addPage,
+  archivePages,
   deletePages,
   fieldForTarget,
   getTargetValue,
@@ -12,6 +13,7 @@ import {
   PAGE_ROOT,
   pageProblem,
   renameSwatch,
+  restorePages,
   setTargetValue,
   updatePage,
 } from "../src/content.js";
@@ -118,6 +120,75 @@ describe("page edits", () => {
     const added = addPage(state.draft, { label: "New", path: "/new" });
     state = editorReducer(state, { type: "change", draft: added.content, page: added.key });
     expect(state.page).toBe("new");
+  });
+});
+
+describe("archived pages", () => {
+  const content = normalizeContent(site, {
+    pages: {
+      home: { label: "Home", path: "/", blocks: [note("b1", "hi")] },
+      old: { label: "Old home", path: "/", archived: true, blocks: [note("b2", "was")] },
+      about: { label: "About", path: "/about" },
+      notes: { label: "Notes", path: "/notes", archived: "yes" },
+    },
+  });
+
+  it("are off the site but kept, with their address, sections and the flag (only when it's true)", () => {
+    expect(content.pages.old).toEqual({ label: "Old home", path: "/", archived: true, blocks: [{ id: "b2", type: "note", data: { text: "was" } }] });
+    // Its address isn't taken from the page on the site, nor does it take one.
+    expect(content.pages.home!.path).toBe("/");
+    expect(content.pages.notes).not.toHaveProperty("archived");
+    expect(pageList(site, content).map((page) => page.key)).toEqual(["home", "about", "notes"]);
+    expect(pageForPath(site, content, "/")).toBe("home");
+    expect(pageList(site, content, { withArchived: true })).toEqual([
+      { key: "home", label: "Home", path: "/" },
+      { key: "old", label: "Old home", path: "/", archived: true },
+      { key: "about", label: "About", path: "/about" },
+      { key: "notes", label: "Notes", path: "/notes" },
+    ]);
+    // The editor still finds it, e.g. for its name.
+    expect(findPage(site, content, "old")).toEqual({ key: "old", label: "Old home", path: "/", archived: true });
+  });
+
+  it("archive and come back where they were, an address taken since getting a number", () => {
+    const archived = archivePages(content, ["about"]);
+    expect(archived.pages.about).toMatchObject({ archived: true, path: "/about" });
+    expect(pageForPath(site, archived, "/about")).toBeUndefined();
+    const back = restorePages(archived, ["about", "old"]);
+    expect(Object.keys(back.content.pages)).toEqual(["home", "old", "about", "notes"]);
+    expect(back.content.pages.about).toEqual({ label: "About", path: "/about", blocks: [] });
+    expect(back.content.pages.old).toMatchObject({ label: "Old home", path: "/page-2" });
+    expect(back.content.pages.old).not.toHaveProperty("archived");
+    expect(back.moved).toEqual([{ key: "old", path: "/page-2" }]);
+    // A page that isn't archived is left as it is.
+    expect(restorePages(content, ["home"]).content.pages.home).toBe(content.pages.home);
+  });
+
+  it("leave at least one page on the site, archiving or deleting; archived ones can always go", () => {
+    expect(archivePages(content, ["home", "about", "notes"])).toBe(content);
+    expect(deletePages(content, ["home", "about", "notes"])).toBe(content);
+    expect(Object.keys(deletePages(content, ["old"]).pages)).toEqual(["home", "about", "notes"]);
+  });
+
+  it("free their address for a page on the site, and may share one", () => {
+    expect(pageProblem(content, null, "New home", "/")).toBe("Home is already at /.");
+    const archived = archivePages(content, ["home"]);
+    expect(pageProblem(archived, null, "New home", "/")).toBeNull();
+    expect(pageProblem(archived, "about", "About", "/")).toBeNull();
+    expect(pageProblem(content, "old", "Old home", "/about")).toBeNull();
+  });
+
+  it("reorder among their own kind: past the next page on the site, or the next archived one", () => {
+    expect(Object.keys(movePage(content, "about", -1).pages)).toEqual(["about", "home", "old", "notes"]);
+    expect(Object.keys(movePage(content, "home", 1).pages)).toEqual(["old", "about", "home", "notes"]);
+    expect(movePage(content, "old", 1)).toBe(content);
+    expect(movePage(content, "old", -1)).toBe(content);
+  });
+
+  it("aren't opened in place of a deleted page while a page on the site is left", () => {
+    let state = initialState(content, null, "home");
+    state = editorReducer(state, { type: "change", draft: deletePages(state.draft, ["home"]) });
+    expect(state.page).toBe("about");
   });
 });
 

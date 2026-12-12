@@ -1,5 +1,5 @@
 import { isSiteTarget, targetExists, type Target } from "../../content.js";
-import type { RawContent } from "../../schema.js";
+import { isArchived, type RawContent } from "../../schema.js";
 
 /** An image or file picked in the editor, kept in the draft until Publish commits it. */
 export interface Upload {
@@ -69,9 +69,10 @@ const validSelection = (content: RawContent, page: string, target: Target | null
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   const next = reduce(state, action);
-  // A page that was deleted, or undone away, can't stay open: open the first one left.
+  // A page that was deleted, or undone away, can't stay open: open the first one left on the site.
   if (next !== state && !next.draft.pages[next.page]) {
-    const first = Object.keys(next.draft.pages)[0];
+    const keys = Object.keys(next.draft.pages);
+    const first = keys.find((key) => !isArchived(next.draft.pages[key])) ?? keys[0];
     if (first) return { ...next, page: first, selection: null, reveal: false };
   }
   return next;
