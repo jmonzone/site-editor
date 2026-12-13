@@ -31,7 +31,7 @@ const colors = f.pick({
 
 /**
  * The fields every page has, for `defineSite({ pageFields: { ...templatePageFields } })`: the page's colour set,
- * which its sections use unless they pick their own.
+ * which its sections use unless they pick their own, and whether the cartography landing's chart carries on over it.
  */
 export const templatePageFields = {
   colors: f.pick({
@@ -39,6 +39,10 @@ export const templatePageFields = {
     label: "Colours",
     none: "The first colour set",
     help: "The colour set for the whole page; any section can pick its own. The sets are in Site settings.",
+  }),
+  chart: f.boolean({
+    label: "Chart lines",
+    help: "Carries the cartography landing's chart on over the page: a plotting cursor follows the mouse, reading where it is as a latitude (down the page) and a longitude (across it), and a graduated line along the top of each section, with its latitude, draws itself in as it comes into view. Still for visitors who ask for less motion. A film hero can have the chart's globe too (Chart lines over the film).",
   }),
 };
 
@@ -54,6 +58,8 @@ const callout = (corner: string, label: string) =>
       {
         label: f.text({ label: "Label", default: label }),
         href: f.url({ label: "Link" }),
+        text: f.optional(f.text({ label: "Preview line (scrolled through)", help: "On the link's card, under its name, when the chart is scrolled through." })),
+        image: f.optional(f.image({ label: "Preview photo (scrolled through; the TV's or web page's cut-out)", help: "At the top of the link's card, when the chart is scrolled through. On a TV or a web page, the link's cut-out in the screen's margin, which comes forward as its photo." })),
       },
       { label: corner },
     ),
@@ -662,28 +668,78 @@ export const templateBlocks = {
           [
             { value: "plain", label: "Plain: the name on the page's colours" },
             { value: "chart", label: "Chart: drafting lines over a photo" },
+            { value: "tv", label: "TV: photo cut-outs on an old screen" },
+            { value: "web", label: "Web page: plain type, blue links, photos as they are" },
           ],
           {
             label: "Look",
             default: "plain",
-            help: "Chart puts the photo under the name, lighter, with a thin circle round the name in the colour set's accent, a few perspective lines in its second accent and small marks in the corners.",
+            help: "Chart puts the photo under the name, lighter, with a thin circle round the name in the colour set's accent, a few perspective lines in its second accent and small marks in the corners. TV shows the photo on an old TV screen, dark, with scanlines; the name narrower, lowercase and glowing; the links in parentheses; and each link's preview photo as a cut-out taped up in the screen's margins, a pixel sparkle pinned to it and a loose line to it from the link, with pixel glyphs about. Web page looks like a page a browser shows unstyled: white, the name big and lowercase in Helvetica, everything else in Times with the links blue and underlined, and each link's preview photo as it is in the margins, a thin straight line to it from the link; no photo behind the name. Scrolled through to the sections, they're unstyled too.",
           },
         ),
         photo: f.optional(
           f.image({
-            label: "Photo (chart)",
+            label: "Photo (chart or TV)",
             help: "Under the lines, filling the screen. A light print (stippled, say) keeps the name easy to read. The lines are drawn to a 5:3 picture: one that shape lines up with them on any screen.",
           }),
         ),
         motion: f.boolean({
-          label: "Animate the lines (chart)",
-          help: "They draw themselves in as the page opens, then the globe keeps turning, with a button to pause it. Still for visitors who ask for less motion.",
+          label: "Animate the lines (chart, TV or web page)",
+          help: "They draw themselves in as the page opens, then the globe keeps turning, with a button to pause it. On a TV, the screen switches on, the cut-outs are stuck up one by one and then drift, the lines draw in and keep wobbling as if redrawn by hand, and the glyphs twinkle. On a web page, the photos load in from the top a band at a time, one after another, and the lines draw in; then nothing moves. Still for visitors who ask for less motion.",
         }),
         interactive: f.boolean({
-          label: "Respond to the pointer (chart)",
-          help: "A plotting cursor follows the mouse, reading its bearing and distance from the globe's middle; the perspective lines' meeting point follows it along the horizon; and dragging turns the globe.",
+          label: "Respond to the pointer (chart, TV or web page)",
+          help: "A plotting cursor follows the mouse, reading its bearing and distance from the globe's middle; the perspective lines' meeting point follows it along the horizon; and dragging turns the globe. On a TV, pointing at a link brings its photo forward, the mouse leaves a trail of pixel glyphs, and the cut-outs can be dragged about. On a web page, pointing at a link brings its photo forward and turns its line blue, and the photos can be dragged about.",
         }),
+        journey: f.select(
+          [
+            { value: "", label: "Just open the page" },
+            { value: "iris", label: "Iris: the place's ring opens onto the next page" },
+            { value: "dive", label: "Dive: the chart zooms into the place" },
+            { value: "sweep", label: "Meridian sweep: the place's meridian wipes across" },
+            { value: "route", label: "Route out: a course runs off the edge and the view follows" },
+            { value: "tape", label: "Tape tracking: tracking lines roll down into the next page (TV)" },
+            { value: "load", label: "Page load: a loading bar, then the next page loads in from the top (web page)" },
+          ],
+          {
+            label: "Opening a link (interactive chart, TV or web page)",
+            default: "",
+            help: "Clicking a link turns the globe to its place, then carries on into the next page, about a second in all, finishing over it with a crosshair on the section the link goes to. Overrides the site's page change for these links. Just opens the page for visitors who ask for less motion.",
+          },
+        ),
+        scroll: f.boolean({
+          label: "Scroll through the links (interactive chart, TV or web page)",
+          help: "One link at a time: the first screen is the name alone, then scrolling turns the globe from place to place, the links in order, showing each link with its line and place and a card beside it: its photo, its name, a line about it and an Open link (with the journey). The name fades back while a card shows, and a corner link scrolls to its card. The landing is a screen longer for each link, the screen staying put while it's scrolled. Card to card, without the turning, for visitors who ask for less motion; a Figma copy gets the first screen.",
+        }),
+        scrollTo: f.select(
+          [
+            { value: "cards", label: "Cards: one beside each link's place" },
+            { value: "sections", label: "Sections: each link's section, further down this page" },
+          ],
+          {
+            label: "Scrolling through shows (scrolled through)",
+            default: "cards",
+            help: "Sections: the chart stays behind the whole page, and each link goes to a section on this page (its link is that section's #id). The sections are held still over the chart and scrolling plays them: a screen of the chart where the globe turns to the next section's place, then the section drawn in, a long list a few items at a time, and drawn out. The links themselves don't show; a line runs from each section's heading to its place. The last section (the footer) stays.",
+          },
+        ),
+        sectionsLayout: f.select(
+          [
+            { value: "full", label: "Full screen, centred" },
+            { value: "beside", label: "Half the screen, beside the globe" },
+          ],
+          {
+            label: "Sections sit (scrolled through to the sections)",
+            default: "full",
+            help: "Beside the globe: each section takes the half of the screen on its link's side (the first side's on the left), and the globe moves over to the other half. On a phone, every section fills the screen. The TV and web page looks' sections always fill the screen.",
+          },
+        ),
         lead: f.optional(f.text({ label: "Over the name", default: "By way of", help: "Set in italics, its words spaced out." })),
+        name: f.optional(
+          f.text({
+            label: "Words in place of the name",
+            help: "Across the screen instead of the site's name, sized the same way to fill the width, as on a page-not-found page. Keep it to a few words on one line: the page's heading.",
+          }),
+        ),
         topLeft: callout("Top left (first side)", "Newsstand"),
         bottomLeft: callout("Bottom left (first side)", "Marketplace"),
         topRight: callout("Top right (second side)", "Crew"),
@@ -732,6 +788,10 @@ export const templateBlocks = {
         meta: f.optional(f.text({ label: "Byline and date" })),
         href: f.url({ label: "Link" }),
         cta: f.optional(f.text({ label: "Button", default: "Read the story" })),
+        chart: f.boolean({
+          label: "Chart lines over the photo (text over the photo)",
+          help: "The cartography landing's chart over the photo, faint and white: a globe with a compass's ticks, perspective lines meeting on a horizon, and a thin frame with small marks on its corners. They draw themselves in as the page opens, then the globe keeps turning, with a button to pause it; the perspective lines' meeting point follows the pointer. Still for visitors who ask for less motion, and in Figma copies.",
+        }),
       },
     }),
     cards: block({
@@ -777,6 +837,20 @@ export const templateBlocks = {
           { label: "On hover (numbered index)", default: "photo", help: "What pointing at a line of the numbered index shows beside it: its photo, or its whole card (photo, kicker, title and text)." },
         ),
         columns: f.select(["2", "3", "4"], { label: "Columns", default: "3" }),
+        rows: f.select(
+          [
+            { value: "1", label: "1 row" },
+            { value: "2", label: "2 rows" },
+            { value: "3", label: "3 rows" },
+            { value: "4", label: "4 rows" },
+            { value: "all", label: "All the cards" },
+          ],
+          {
+            label: "A page (newsstand)",
+            default: "2",
+            help: "How many rows of cards the newsstand shows at a time, with a menu of pages under them when there are more: Previous, the pages' numbers and Next. A filter pages through just the cards it shows.",
+          },
+        ),
         ratio: f.select(
           [
             { value: "landscape", label: "Landscape (3:2)" },
@@ -804,9 +878,27 @@ export const templateBlocks = {
       fields: {
         side,
         colors,
-        eyebrow: f.optional(f.text({ label: "Eyebrow" })),
+        eyebrow: f.optional(f.text({ label: "Eyebrow", help: "The section's heading, small over the statement, such as About us." })),
+        pageHeading: f.boolean({
+          label: "Eyebrow is the page's heading",
+          help: "Makes the eyebrow the page's main heading (h1) rather than its section's, for a page that opens with this statement, such as Page not found. Only one a page.",
+        }),
         text: f.textarea({ label: "Statement", default: "A sentence about who you are and what you make." }),
         button: f.optional(link),
+        background: f.optional(
+          f.image({
+            label: "Background photo",
+            help: "Fills the section behind the words, darkened so they show white over it whatever the colours. Best a dark photo with little detail behind the middle. Decorative: screen readers skip it.",
+          }),
+        ),
+        hero: f.boolean({
+          label: "Fills the first screen",
+          help: "For the top of the page: the words in the middle of the screen, under a header laid over it, smaller and centred so a few sentences fit.",
+        }),
+        chart: f.boolean({
+          label: "Chart lines over it",
+          help: "The cartography landing's chart behind the words: a globe round them with a compass's ticks, perspective lines meeting on a horizon, and a thin frame with small marks on its corners, white over the photo (in the accent without one). They draw themselves in as the page opens, then the globe keeps turning, with a button to pause it; the perspective lines' meeting point follows the pointer. Still for visitors who ask for less motion, and in Figma copies.",
+        }),
       },
     }),
     title: block({
@@ -953,10 +1045,23 @@ export const templateBlocks = {
         side,
         colors,
         heading: f.optional(f.text({ label: "Heading" })),
+        style: f.select(
+          [
+            { value: "big", label: "Big: a line each, in large type" },
+            { value: "compact", label: "Compact: a list, in small type" },
+          ],
+          { label: "Style", default: "big", help: "Compact suits a longer list, such as channels." },
+        ),
         items: f.list(
-          f.object({ label: f.text({ label: "Label", default: "Page" }), text: f.optional(f.text({ label: "Text" })), href: f.url({ label: "Link" }) }),
+          f.object({
+            label: f.text({ label: "Label", default: "Page" }),
+            text: f.optional(f.text({ label: "Text" })),
+            href: f.url({ label: "Link", help: "Leave empty for a link to come: it shows, marked Link to come, without leading anywhere." }),
+          }),
           { label: "Links", itemLabel: "Link", labelField: "label" },
         ),
+        social: f.boolean({ label: "Then the site's social links", help: "After these, the social links from Site settings, so they stay in step with the footer's." }),
+        newWindow: f.boolean({ label: "Open in a new window", help: "For links to other sites. Each shows an arrow up and out and tells screen readers it opens a new window." }),
       },
     }),
     cta: block({
@@ -1030,6 +1135,10 @@ export const templateBlocks = {
           default: true,
           help: "As a hero: a button that stops the film behind, once it's playing. Without it the film behind can't be stopped on the page, which fails WCAG 2.2.2 (Pause, Stop, Hide) for a film that moves for more than five seconds.",
         }),
+        chart: f.boolean({
+          label: "Chart lines over the film (hero)",
+          help: "As a hero: the cartography landing's chart over the film, faint and white: a globe round the caption with a compass's ticks, perspective lines meeting on a horizon, and a thin frame with small marks on its corners. They draw themselves in as the page opens, then the globe keeps turning, stopped by the pause button (Pause motion, then); the perspective lines' meeting point follows the pointer. Still for visitors who ask for less motion, and in Figma copies.",
+        }),
       },
     }),
     note: block({
@@ -1066,6 +1175,11 @@ export const templateBlocks = {
           ],
           { label: "Photo shape", default: "square" },
         ),
+        heading: f.optional(f.text({ label: "Heading", help: "Over the photos, such as Behind the scenes." })),
+        enlarge: f.boolean({
+          label: "Open each photo larger",
+          help: "A click or tap on a photo shows it whole, as large as fits, over the page, with Previous and Next (or the arrow keys) to go through the rest, and Close (or Escape).",
+        }),
         images: f.list(f.image({ label: "Photo" }), { label: "Photos", itemLabel: "Photo" }),
       },
     }),

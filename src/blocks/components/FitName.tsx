@@ -17,7 +17,9 @@ export function fitSize(size: number, width: number, room: number): number | nul
 
 /**
  * Sizes the name-with-callouts block's name to fill the width of its section (as `--fit-size`; blocks.css also keeps
- * it within a share of the screen's height), whatever the headings font. Until the script runs, the CSS guesses
+ * it within a share of the screen's height), whatever the headings font. The width is the room inside the box the
+ * name is laid out in (the section, or its stage when it's scrolled through), not the name's own box, which could
+ * shrink with the name and take it down with it. Until the script runs, the CSS guesses
  * from the screen's width. Measured before the page paints, and again when the section changes width, the name
  * changes size (a font swapped in) or wording (an edit), or a font finishes loading: the theme's font usually
  * arrives after the first measure, and is wider than the one it replaces (as in Copy for Figma, which waits for it).
@@ -28,16 +30,21 @@ export default function FitName() {
   useLayoutEffect(() => {
     const section = marker.current?.closest<HTMLElement>(".t-callouts");
     const map = section?.querySelector<HTMLElement>(".t-callouts-map");
+    const frame = map?.parentElement;
     const name = section?.querySelector<HTMLElement>(".t-callouts-name");
-    if (!section || !map || !name) return;
+    if (!section || !map || !frame || !name) return;
+    const room = () => {
+      const style = getComputedStyle(frame);
+      return frame.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    };
     const fit = () => {
-      const size = fitSize(parseFloat(getComputedStyle(name).fontSize), name.getBoundingClientRect().width, map.clientWidth);
+      const size = fitSize(parseFloat(getComputedStyle(name).fontSize), name.getBoundingClientRect().width, room());
       if (size !== null) section.style.setProperty("--fit-size", `${size.toFixed(2)}px`);
     };
     fit();
     // Fitting the name resizes it once more, to the same size again, which then measures the same: it settles.
     const resized = new ResizeObserver(fit);
-    resized.observe(map);
+    resized.observe(frame);
     resized.observe(name);
     const edited = new MutationObserver(fit);
     edited.observe(name, { childList: true, subtree: true, characterData: true });

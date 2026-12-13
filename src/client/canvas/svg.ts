@@ -1,7 +1,11 @@
 /** Converts the rendered page to SVG that Figma imports as layers: text stays text, images are embedded. */
 
 /** Figma matches fonts by one family name, so keep the first of a CSS stack ("Inter, Inter Fallback"). */
-export const firstFontFamily = (stack: string) => stack.split(",")[0]!.trim().replace(/^["']|["']$/g, "");
+export const firstFontFamily = (stack: string) =>
+  stack
+    .split(",")[0]!
+    .trim()
+    .replace(/^["']|["']$/g, "");
 
 interface Size {
   width: number;
@@ -16,14 +20,7 @@ export function placeImage(objectFit: string, objectPosition: string, natural: S
   let { width, height } = box;
   if (objectFit !== "fill") {
     const fit = Math.min(box.width / natural.width, box.height / natural.height);
-    const scale =
-      objectFit === "cover"
-        ? Math.max(box.width / natural.width, box.height / natural.height)
-        : objectFit === "none"
-          ? 1
-          : objectFit === "scale-down"
-            ? Math.min(fit, 1)
-            : fit;
+    const scale = objectFit === "cover" ? Math.max(box.width / natural.width, box.height / natural.height) : objectFit === "none" ? 1 : objectFit === "scale-down" ? Math.min(fit, 1) : fit;
     width = natural.width * scale;
     height = natural.height * scale;
   }
@@ -89,7 +86,10 @@ async function croppedImage(image: HTMLImageElement, box: Size): Promise<string>
   if (larger && larger !== image.currentSrc) {
     const candidate = new Image();
     candidate.src = larger;
-    await candidate.decode().then(() => (source = candidate), () => undefined);
+    await candidate.decode().then(
+      () => (source = candidate),
+      () => undefined,
+    );
   }
 
   return encode(
@@ -511,6 +511,98 @@ function strokeText(svg: Element, strokes: Map<string, TextStroke>) {
   }
 }
 
+interface Underline {
+  /** Its thickness, in pixels. */
+  thickness: number;
+  /** How far under the baseline it starts, in pixels. */
+  offset: number;
+  color: string;
+}
+
+/**
+ * An element's underline, from its computed text-decoration-line, -thickness, text-underline-offset and
+ * text-decoration-color at `fontSize`, or null when it has none that shows. "auto" or "from-font" thickness is about a
+ * sixteenth of the size (at least a pixel); "auto" offset, about a tenth.
+ */
+export function underlineOf(line: string, thickness: string, offset: string, color: string, fontSize: number): Underline | null {
+  if (!/\bunderline\b/.test(line) || !color || color === "transparent" || /^rgba\(.*,\s*0\)$/.test(color)) return null;
+  const width = parseFloat(thickness);
+  const gap = parseFloat(offset);
+  return {
+    thickness: width > 0 ? width : Math.max(1, Math.round(fontSize / 16)),
+    offset: Number.isFinite(gap) ? gap : Math.round(fontSize) / 10,
+    color,
+  };
+}
+
+/** Out of the line its parent's text runs in, where none of the parent's decorations reach. */
+const outOfLine = (style: CSSStyleDeclaration) => style.position === "absolute" || style.position === "fixed" || style.float !== "none" || /^inline-(block|flex|grid|table)$/.test(style.display);
+
+/**
+ * dom-to-svg leaves out most underlines: it copies a text's own text-decoration, which a link's words in a span of
+ * their own don't have, and Figma may not draw it anyway. While the SVG is made, each underlined line of text gets
+ * its underline as a thin box of its colour, inside the element that declares it (so Figma keeps it with the link),
+ * where the browser draws it: its offset under the baseline (measured as baselineText does), as thick; and that
+ * element's own decoration is turned off. Returns a function that takes the boxes away and the decorations back.
+ */
+export function drawUnderlines(root: Element): () => void {
+  const context = document.createElement("canvas").getContext("2d");
+  const boxes: HTMLElement[] = [];
+  const owners = new Map<HTMLElement, [string, string]>();
+  if (!context) return () => {};
+  const texts: Text[] = [];
+  const walker = document.createTreeWalker(root.ownerDocument.body ?? root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node as Text);
+  for (const text of texts) {
+    const parent = text.parentElement;
+    if (!parent || !text.data.trim() || parent.closest("svg, script, style, noscript, template")) continue;
+    // The element whose underline reaches this text, if any: decorations reach in-line descendants only.
+    let owner: HTMLElement | null = null;
+    let underline: Underline | null = null;
+    for (let element: Element | null = parent; element && element !== root; element = element.parentElement) {
+      const style = getComputedStyle(element);
+      underline = underlineOf(style.textDecorationLine, style.textDecorationThickness, style.textUnderlineOffset, style.textDecorationColor, parseFloat(style.fontSize));
+      if (underline) {
+        owner = element instanceof HTMLElement ? element : null;
+        break;
+      }
+      if (outOfLine(style)) break;
+    }
+    if (!owner || !underline) continue;
+    const style = getComputedStyle(parent);
+    if (style.visibility !== "visible") continue;
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const descent = context.measureText("Hg").fontBoundingBoxDescent;
+    if (!Number.isFinite(descent)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    for (const line of range.getClientRects()) {
+      if (line.width < 1) continue;
+      const box = document.createElement("span");
+      box.setAttribute("aria-hidden", "true");
+      box.style.cssText = `position:absolute;left:0;top:0;display:block;margin:0;padding:0;border:0;pointer-events:none;width:${line.width}px;height:${underline.thickness}px;background:${underline.color}`;
+      owner.append(box);
+      // Placed from where its containing block puts 0, 0.
+      const origin = box.getBoundingClientRect();
+      box.style.left = `${line.left - origin.left}px`;
+      box.style.top = `${line.bottom - descent + underline.offset - origin.top}px`;
+      boxes.push(box);
+    }
+    if (!owners.has(owner)) {
+      owners.set(owner, [owner.style.getPropertyValue("text-decoration-line"), owner.style.getPropertyPriority("text-decoration-line")]);
+      owner.style.setProperty("text-decoration-line", "none", "important");
+    }
+  }
+  return () => {
+    for (const box of boxes) box.remove();
+    for (const [owner, [value, priority]] of owners) {
+      if (value) owner.style.setProperty("text-decoration-line", value, priority);
+      else owner.style.removeProperty("text-decoration-line");
+      if (!owner.getAttribute("style")) owner.removeAttribute("style");
+    }
+  };
+}
+
 /**
  * A closed <details> (a "Menu" button, say) doesn't draw what's inside it, but dom-to-svg still measures and
  * draws it, leaving a box under the button. Its contents are hidden while the SVG is made; returns a function
@@ -541,6 +633,8 @@ export async function pageToSvg(): Promise<string> {
 
   const restoreBackgrounds = await flattenBackgrounds(root);
   const restoreDetails = hideClosedDetails(root);
+  // Before spaced words are split, so the spaces between them are underlined too.
+  const restoreUnderlines = drawUnderlines(root);
   const restoreWords = splitSpacedWords(root);
   const restoreAnchors = markTextAnchors(root);
   const textStrokes = markTextStrokes(root);
@@ -556,6 +650,7 @@ export async function pageToSvg(): Promise<string> {
     textStrokes.restore();
     restoreAnchors();
     restoreWords();
+    restoreUnderlines();
     restoreDetails();
     restoreBackgrounds();
   }

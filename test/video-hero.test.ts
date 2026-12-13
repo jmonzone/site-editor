@@ -86,7 +86,7 @@ describe("a film as a hero", () => {
 
   it("has a button to stop the film behind unless it's turned off", () => {
     const hero = readFileSync(new URL("../src/blocks/components/VideoHero.tsx", import.meta.url), "utf8");
-    expect(hero).toContain("{pause && shown && (");
+    expect(hero).toContain("{pause && (shown || (chart && moving)) && (");
     const video = readFileSync(new URL("../src/blocks/components/Video.tsx", import.meta.url), "utf8");
     expect(video).toContain("pause={data.pause}");
   });

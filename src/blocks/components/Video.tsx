@@ -27,6 +27,7 @@ export default function Video({ id, data }: Props<"video">) {
         poster={data.poster}
         zoom={data.zoom}
         pause={data.pause}
+        chart={data.chart}
         side={data.side}
         colors={data.colors}
       />

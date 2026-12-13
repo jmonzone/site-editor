@@ -91,6 +91,32 @@ describe("cards as a newsstand", () => {
     expect(css).toContain(".t-cards .t-card[hidden] {\n  display: none;\n}");
   });
 
+  it("shows two rows of cards a page, with a menu of pages under them when there are more", () => {
+    const many = Array.from({ length: 8 }, (_, index) => ({ ...items[index % 3]!, title: `Card ${index + 1}` }));
+    const html = render({ layout: "newsstand", columns: "3", items: many });
+    // The first page shows to begin with (as on the server's page, in the editor and in a Figma copy), the rest hidden.
+    expect(html).toContain('<li class="t-card" data-kind="Collab" data-se-item="items.4">');
+    expect(html).toContain('<li class="t-card" data-kind="Film" data-se-item="items.5">');
+    expect(html).toContain('<li class="t-card" data-kind="Collab" hidden="" data-se-item="items.7">');
+    expect(html.match(/<li class="t-card"[^>]* hidden=""/g)).toHaveLength(2);
+    // Under the grid: Previous (off on the first page), the pages' numbers, the first current, Next, and a status.
+    expect(html).toMatch(
+      /<\/ul><nav class="t-pages" aria-label="Pages"><button type="button" class="t-page t-page-step" aria-disabled="true"><svg class="t-arrow"[^]*?<\/svg><span>Previous<\/span><\/button>/,
+    );
+    expect(html).toContain('<button type="button" class="t-page" aria-label="Page 1" aria-current="page">1</button><button type="button" class="t-page" aria-label="Page 2">2</button>');
+    expect(html).toMatch(
+      /<button type="button" class="t-page t-page-step" aria-disabled="false"><span>Next<\/span><svg class="t-arrow"[^]*?<\/svg><\/button><span class="t-hidden-label" role="status"><\/span><\/nav>/,
+    );
+    // As many rows as asked, or all the cards on one; nor a menu when they fit.
+    expect(render({ layout: "newsstand", columns: "4", rows: "1", items: many })).toContain('aria-label="Page 2"');
+    expect(render({ layout: "newsstand", rows: "all", items: many })).not.toMatch(/t-pages|hidden=""/);
+    expect(render({ layout: "newsstand", items })).not.toContain("t-pages");
+    expect(render({ layout: "grid", items: many })).not.toMatch(/t-pages|hidden=""/);
+    // In the filters' type, the page showing underlined, Previous's arrow pointing back.
+    expect(css).toContain(".t-page[aria-current] {\n  border-bottom-color: currentColor;\n}");
+    expect(css).toContain(".t-page-step:first-child .t-arrow {\n  rotate: 180deg;\n}");
+  });
+
   it("leaves the filters out with one kicker or none, and other layouts untagged", () => {
     expect(render({ layout: "newsstand", items: [items[0], items[2]] })).not.toContain("t-filters");
     const grid = render({ layout: "grid", items });

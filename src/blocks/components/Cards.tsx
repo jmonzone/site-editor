@@ -1,7 +1,7 @@
 import { field, item } from "../../markers.js";
 import type { Props } from "../schema.js";
 import { Arrow, Photo, sideAttr } from "../ui.js";
-import CardFilters from "./CardFilters.js";
+import Newsstand from "./Newsstand.js";
 
 /** The numbered index's column names, by the cards' kind: the title's, then the details'. */
 const COLUMNS: Record<string, [string, string]> = {
@@ -24,7 +24,8 @@ export const kickersOf = (items: readonly { kicker?: string | null }[]) => [...n
  * each card is one monospace line, [ 001 ] TITLE [ K ] DETAILS (K the kicker's first letter), the line pointed at or
  * tabbed to a solid bar in the accent colour with the card's photo beside it, or its whole card as in the newsstand
  * (`preview: "card"`; its text is read with the line, as the card is only shown). As a newsstand, the grid with a filter
- * for each kicker above it (CardFilters).
+ * for each kicker above it and, `rows` rows of cards a page, a menu of pages under it (Newsstand): the first page shows
+ * to begin with, the rest hidden.
  */
 export default function Cards({ id, data }: Props<"cards">) {
   const headingId = `${id}-heading`;
@@ -35,7 +36,48 @@ export default function Cards({ id, data }: Props<"cards">) {
   const photos = data.layout !== "list" && !names;
   const featured = names ? data.items[0] : undefined;
   const kinds = newsstand ? kickersOf(data.items) : [];
+  const perPage = newsstand && data.rows !== "all" ? Number(data.rows) * Number(data.columns) : 0;
+  const paged = perPage > 0 && data.items.length > perPage;
   const [titleColumn, detailsColumn] = COLUMNS[data.style] ?? COLUMNS.story!;
+  const list = numbered ? null : (
+    <ul className="t-cards-list">
+      {data.items.map((card, i) => (
+        <li key={i} className="t-card" data-kind={newsstand ? (card.kicker?.trim() ?? "") : undefined} hidden={paged && i >= perPage ? true : undefined} {...item("items", i)}>
+          {photos && (
+            <div className="t-card-media">
+              <Photo image={card.image} path="image" className="t-card-photo" />
+            </div>
+          )}
+          <div className="t-card-body">
+            {card.kicker && (
+              <p className="t-kicker" {...field("kicker")}>
+                {card.kicker}
+              </p>
+            )}
+            <h3 className="t-card-title">
+              {card.href ? (
+                <a className="t-stretch" href={card.href} {...field("title")}>
+                  {card.title}
+                </a>
+              ) : (
+                <span {...field("title")}>{card.title}</span>
+              )}
+            </h3>
+            {card.text && (
+              <p className="t-card-text" {...field("text")}>
+                {card.text}
+              </p>
+            )}
+            {card.meta && (
+              <p className="t-meta" {...field("meta")}>
+                {card.meta}
+              </p>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <section
       className="t-cards"
@@ -129,46 +171,14 @@ export default function Cards({ id, data }: Props<"cards">) {
           </ol>
         </>
       )}
-      {kinds.length > 1 && <CardFilters kinds={kinds} />}
-      {!numbered && (
-        <ul className="t-cards-list">
-          {data.items.map((card, i) => (
-            <li key={i} className="t-card" data-kind={newsstand ? (card.kicker?.trim() ?? "") : undefined} {...item("items", i)}>
-              {photos && (
-                <div className="t-card-media">
-                  <Photo image={card.image} path="image" className="t-card-photo" />
-                </div>
-              )}
-              <div className="t-card-body">
-                {card.kicker && (
-                  <p className="t-kicker" {...field("kicker")}>
-                    {card.kicker}
-                  </p>
-                )}
-                <h3 className="t-card-title">
-                  {card.href ? (
-                    <a className="t-stretch" href={card.href} {...field("title")}>
-                      {card.title}
-                    </a>
-                  ) : (
-                    <span {...field("title")}>{card.title}</span>
-                  )}
-                </h3>
-                {card.text && (
-                  <p className="t-card-text" {...field("text")}>
-                    {card.text}
-                  </p>
-                )}
-                {card.meta && (
-                  <p className="t-meta" {...field("meta")}>
-                    {card.meta}
-                  </p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      {!numbered &&
+        (newsstand && (kinds.length > 1 || paged) ? (
+          <Newsstand kinds={kinds} cards={data.items.map((card) => card.kicker?.trim() ?? "")} size={paged ? perPage : 0}>
+            {list}
+          </Newsstand>
+        ) : (
+          list
+        ))}
     </section>
   );
 }

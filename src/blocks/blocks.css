@@ -1748,6 +1748,76 @@ a:hover > .t-arrow,
   margin-top: 44px;
 }
 
+/* Over a photo, darkened (as the glitch emblem's hero is), the words white: set on the words themselves, so a side's
+   or colour set's on the block can't change them, and the shade keeps them at 5.7:1 or more. The photo says how dark
+   it shows (--photo-shade) for a header over it to read (HeaderTone); the shade lets the pointer through to it. */
+.t-statement[data-backdrop] {
+  position: relative;
+  isolation: isolate;
+  background: var(--dark);
+}
+
+.t-statement > :is(.t-statement-backdrop, .t-statement-shade) {
+  --photo-shade: 0.6;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+
+.t-statement > .t-statement-backdrop {
+  object-fit: cover;
+}
+
+.t-statement-shade {
+  background: rgb(0 0 0 / var(--photo-shade));
+  pointer-events: none;
+}
+
+.t-statement[data-backdrop] > .t-wrap {
+  --accent: #fff;
+  --accent-text: #fff;
+  --on-accent: #000;
+  color: #fff;
+}
+
+.t-statement[data-backdrop] .t-kicker {
+  color: #fff;
+}
+
+/* As a hero: the first screen, from under the header (or from the top, under a header laid over it, its height more
+   at the top) down to just above a floating switch, the words centred in it, smaller and wider so a few sentences
+   fit. Not tied to the page's structure, so it holds in the editor's canvas too. */
+.t-statement[data-hero] {
+  --hero-pad: clamp(16px, 3svh, 40px);
+  display: flex;
+  align-items: center;
+  min-height: calc(100svh - var(--header-height, 0px) - var(--float-room, 0px));
+  padding: var(--hero-pad) 0;
+  text-align: center;
+}
+
+.t-site:has(.t-header[data-overlay]):not(:has(.t-header-space)) .t-statement[data-hero] {
+  min-height: calc(100svh - var(--float-room, 0px));
+  padding-top: calc(var(--header-height, 73px) + var(--hero-pad));
+}
+
+.t-statement[data-hero] > .t-wrap {
+  width: 100%;
+}
+
+.t-statement[data-hero] .t-statement-text {
+  max-width: 28ch;
+  margin-inline: auto;
+  font-size: calc(var(--scale) * clamp(26px, 2.8vw, 44px));
+  line-height: 1.12;
+}
+
+.t-statement[data-hero] .t-button {
+  margin-top: clamp(24px, 3vw, 36px);
+}
+
 .t-title {
   padding: clamp(56px, 8vw, 120px) 0 clamp(32px, 4vw, 56px);
   background: var(--bg);
@@ -2305,6 +2375,64 @@ a:hover > .t-arrow,
 
   .t-links-text {
     grid-row: 2;
+  }
+}
+
+/* Compact: a list in small type, the label, its text and the arrow in columns, such as a film's channels. A link to
+   come is muted and says so in the arrow's place; one to another site has an arrow up and out. */
+.t-links[data-style="compact"] .t-links-list {
+  border-top-color: var(--line);
+}
+
+.t-links[data-style="compact"] .t-links-item {
+  grid-template-columns: minmax(0, 16em) minmax(0, 1fr) auto;
+  gap: 20px;
+  padding: 14px 0;
+}
+
+.t-links[data-style="compact"] .t-links-label {
+  font-size: calc(var(--scale) * 22px);
+}
+
+.t-links[data-style="compact"] .t-links-text {
+  font-size: 15px;
+}
+
+.t-links[data-style="compact"] .t-links-item > :is(.t-arrow, .t-links-soon) {
+  grid-column: 3;
+}
+
+.t-links[data-style="compact"] .t-links-item .t-arrow {
+  width: 18px;
+  height: 18px;
+}
+
+.t-links-item[data-pending] {
+  color: var(--muted);
+}
+
+.t-links-item[data-pending] .t-links-label {
+  color: inherit;
+}
+
+.t-links-soon {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.t-links-item:hover .t-arrow-out {
+  transform: translate(3px, -3px);
+}
+
+@media (max-width: 720px) {
+  .t-links[data-style="compact"] .t-links-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 16px;
+  }
+
+  .t-links[data-style="compact"] .t-links-item > :is(.t-arrow, .t-links-soon) {
+    grid-row: 1;
+    grid-column: 2;
   }
 }
 
@@ -3880,6 +4008,392 @@ a:hover > .t-arrow,
   }
 }
 
+/* Scrolled through (ChartPointer `scroll`): the screen is a stage that stays put while its section, a screen longer
+   for each link, scrolls past; it takes the section's own layout. Scrolling turns the globe from place to place and
+   shows each place's card beside it (--shown, 0 to 1, per card) as the name fades back (--away). Not tied to <main>,
+   so it holds in the editor's Preview. Both the section and its stage are the full width whatever lays them out, and
+   the stage's one column is all of it, so the name (which FitName sizes to that width) can't shrink it: nor the
+   section's centring, which browsers now also give a block's children (a stage in the page, as in a Figma copy, would
+   shrink round the name, and the name with it, to nothing). */
+.t-callouts[data-scroll] {
+  display: block;
+  place-items: normal;
+  width: 100%;
+  height: calc(100svh * (var(--stops, 4) + 1));
+  min-height: 0;
+  padding: 0;
+}
+
+.t-callouts-stage {
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: 100svh;
+  padding: clamp(56px, 7vw, 96px) var(--gutter);
+  overflow: clip;
+}
+
+/* Scrolled through to the sections: the section is the first screen, and its stage stays behind the whole page
+   (fixed), under the sections that follow. A block's own root: on the site in <main> (or a footer after it, in the
+   site's wrapper), in the editor's canvas in its block's wrapper (no <main>), and in a Figma copy in the site's wrapper. */
+.t-callouts[data-scroll="sections"] {
+  height: 100svh;
+}
+
+.t-callouts[data-scroll="sections"] .t-callouts-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: auto;
+  height: auto;
+  background: var(--bg);
+}
+
+.t-site:has(.t-callouts[data-scroll="sections"]) :is(section, footer):is(main > *, [data-se-block] > *, .t-site > *):not(.t-callouts) {
+  position: relative;
+  z-index: 1;
+}
+
+/* With no backgrounds of their own: the chart is the background of every section, their words over it in the text and
+   accent colours of the colour set's first side whatever side they're on, quieter words included (a band in the
+   accent's or the dark colour gives way to it). */
+.t-site:has(.t-callouts[data-scroll="sections"]) :is(section, footer):is(main > *, [data-se-block] > *, .t-site > *):not(.t-callouts) {
+  --bg: var(--color-background, #ffffff);
+  --fg: var(--color-text, #111111);
+  --muted: var(--fg);
+  --line: rgb(var(--color-text-rgb, 17 17 17) / 0.2);
+  --accent: var(--color-accent, #111111);
+  --accent-text: var(--color-accent-text, var(--color-text, #111111));
+  --on-accent: var(--color-accent-on, #ffffff);
+  --emblem-filter: invert(calc(1 - var(--color-background-dark, 0)));
+  background: none;
+  color: var(--fg);
+}
+
+.t-site:has(.t-callouts[data-scroll="sections"]) .t-cta .t-button-solid {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.t-site:has(.t-callouts[data-scroll="sections"]) .t-footer {
+  --on-dark: var(--fg);
+  --on-dark-line: var(--line);
+  --dark-emblem-filter: var(--emblem-filter, none);
+  border-top-color: transparent;
+}
+
+.t-site:has(.t-callouts[data-scroll="sections"]) :is(.t-footer-half, .t-footer-bar) {
+  background: none;
+  color: var(--fg);
+}
+
+/* Held still and played by scrolling (data-pinned, pinned.ts): the callouts section as long as playing them takes
+   (--length, in screens), and each section after it fixed over the chart, filling the screen's middle (at most the
+   screen: a long list pages through instead), or, beside the globe, the half on its link's side (data-beside), the
+   globe moving over to the other (--globe-shift, in the picture's units). Not for visitors who ask for less motion,
+   while editing, or in a Figma copy: the script leaves the sections down the page. */
+.t-callouts[data-scroll="sections"][data-pinned] {
+  height: calc(var(--length, 1) * 100svh);
+}
+
+.t-site:has(.t-callouts[data-pinned]) :is(section, footer):is(main > *, [data-se-block] > *, .t-site > *):not(.t-callouts) {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  left: 0;
+  max-height: 100svh;
+  margin: 0;
+  overflow: hidden;
+  translate: 0 -50%;
+}
+
+.t-site:has(.t-callouts[data-pinned]) :is(section, footer):is(main > *, [data-se-block] > *, .t-site > *)[data-beside="left"] {
+  right: 50%;
+}
+
+.t-site:has(.t-callouts[data-pinned]) :is(section, footer):is(main > *, [data-se-block] > *, .t-site > *)[data-beside="right"] {
+  left: 50%;
+}
+
+.t-callouts[data-sections="beside"] :is(.t-chart-circle, .t-chart-ticks, .t-chart-parallels, .t-chart-meridian, .t-chart-places) {
+  translate: var(--globe-shift, 0px) 0;
+}
+
+/* Each drawn in and out as the cartography's lines are: a line on the stage draws across the section and sweeps down
+   it, uncovering it (--clip: how much of its bottom is still covered), and its headings, paragraphs and items are
+   written in left to right one after another (--part); drawn out the same way backwards; out of the pointer's way
+   while it's mostly undrawn. */
+:root:not([data-se-mode="edit"], [data-se-mode="capture"]) [data-drawing] {
+  clip-path: inset(0 0 var(--clip, 0px) 0);
+}
+
+:root:not([data-se-mode="edit"], [data-se-mode="capture"]) [data-drawing][data-faint] {
+  pointer-events: none;
+}
+
+/* Written in from the left, with room round it for what reaches past its box (descenders, italics, outlines). */
+:root:not([data-se-mode="edit"], [data-se-mode="capture"]) [data-drawing] [data-part] {
+  clip-path: inset(-0.5em calc((1 - var(--part, 1)) * (100% + 1em) - 0.5em) -0.5em -0.5em);
+}
+
+/* The sweeping line, in the chart's ink, across the section being drawn at the edge of what's drawn. */
+.t-callouts-sweep {
+  position: absolute;
+  top: 0;
+  left: var(--sweep-left, 0px);
+  width: var(--sweep-width, 100%);
+  height: 1px;
+  background: var(--chart-ink, currentColor);
+  opacity: var(--sweep-shown, 0);
+  transform: translateY(calc(var(--sweep-y, 0px) - 0.5px)) scaleX(var(--sweep-across, 0));
+  transform-origin: left;
+  pointer-events: none;
+}
+
+:root:is([data-se-mode="edit"], [data-se-mode="capture"]) .t-callouts-sweep {
+  display: none;
+}
+
+.t-callouts[data-scroll] :is(.t-callouts-name, .t-callouts-lead) {
+  opacity: calc(1 - 0.85 * var(--away, 0));
+}
+
+/* Scrolled through to the sections, the name gives way to them all the way. Their links don't show (ChartPointer leaves
+   them hidden): the globe marks each one's place, a line drawn to it from its section's heading. */
+.t-callouts[data-scroll="sections"] :is(.t-callouts-name, .t-callouts-lead) {
+  opacity: calc(1 - var(--away, 0));
+}
+
+/* One link at a time: each corner link, its lines and its place on the globe show only near its stop, with its card
+   (--shown from the script, and data-near once any of it shows); hidden until then, also from the keyboard and
+   screen readers, for whom the cards keep every link. The first screen is the name alone. */
+.t-callouts[data-scroll] :is(.t-callout, .t-chart-place, .t-callouts-leaders path) {
+  opacity: var(--shown, 0);
+  visibility: hidden;
+}
+
+.t-callouts[data-scroll] :is(.t-callout, .t-chart-place, .t-callouts-leaders path)[data-near] {
+  visibility: visible;
+}
+
+/* The cards' list lies over the whole stage, out of its grid: as a second row, it would push the name above the
+   globe's middle. Only a card that's showing takes the pointer. */
+.t-callout-cards {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+/* A card beside its place, which faces the viewer at the globe's middle, above it for the top links and below for
+   the bottom ones, on the far side of it from its link (the other side's links are hidden meanwhile): so it never
+   covers the link or its line to the place, and they read in a row, link, line, place, card. */
+.t-callout-card {
+  --card-gap: clamp(28px, 4vw, 56px);
+  position: absolute;
+  z-index: 2;
+  width: clamp(240px, 24vw, 340px);
+  padding: 14px 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--chart-ink) 45%, transparent);
+  background: var(--bg);
+  color: var(--fg);
+  opacity: var(--shown, 0);
+  translate: 0 calc((1 - var(--shown, 0)) * 16px);
+  pointer-events: none;
+}
+
+.t-callout-card[data-shown] {
+  pointer-events: auto;
+}
+
+.t-callout-card[data-at$="left"] {
+  left: calc(50% + var(--card-gap));
+}
+
+.t-callout-card[data-at$="right"] {
+  right: calc(50% + var(--card-gap));
+}
+
+.t-callout-card[data-at^="top"] {
+  top: 16%;
+}
+
+.t-callout-card[data-at^="bottom"] {
+  bottom: 16%;
+}
+
+.t-callout-card:focus {
+  outline: none;
+}
+
+.t-callout-card:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 3px;
+}
+
+.t-callout-card-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  margin-bottom: 12px;
+  object-fit: cover;
+}
+
+.t-callout-card-count {
+  margin: 0 0 6px;
+  color: var(--accent-text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.t-callout-card-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2vw, 30px);
+  font-weight: var(--display-weight);
+  line-height: 1.05;
+}
+
+.t-callout-card-text {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.t-callout-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--accent-text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.t-callout-open:hover {
+  text-decoration: underline;
+}
+
+/* "Scroll", inside the frame's bottom left corner, gone once it's scrolled. */
+.t-callouts-hint {
+  position: absolute;
+  bottom: calc(var(--mark-inset) + var(--mark-size) / 2 + 10px);
+  left: calc(var(--mark-inset) + var(--mark-size) + 12px);
+  margin: 0;
+  color: var(--accent-text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: calc(1 - var(--away, 0));
+}
+
+/* A phone: the card across the bottom of the screen, its photo beside its words. */
+@media (max-width: 700px) {
+  .t-callout-card[data-at] {
+    top: auto;
+    right: var(--gutter);
+    bottom: calc(var(--mark-inset) + var(--mark-size) + 40px);
+    left: var(--gutter);
+    width: auto;
+  }
+
+  .t-callout-card:has(.t-callout-card-photo) {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    align-content: start;
+    gap: 0 12px;
+  }
+
+  .t-callout-card-photo {
+    grid-row: 1 / span 4;
+    aspect-ratio: 1;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-callout-card {
+    translate: none;
+  }
+}
+
+/* A Figma copy gets the first screen, without the cards. */
+:root[data-se-mode="capture"] .t-callouts[data-scroll] {
+  height: auto;
+}
+
+:root[data-se-mode="capture"] .t-callouts-stage {
+  position: relative;
+}
+
+:root[data-se-mode="capture"] .t-callout-card {
+  display: none;
+}
+
+:root[data-se-mode="capture"] .t-callouts[data-scroll="sections"] .t-callouts-stage {
+  height: 100svh;
+}
+
+/* Scrolled through to the sections, a Figma copy gets every screen it plays (chartSections, charted.ts): after the
+   name, each section (data-charted) at least a screen tall with its words in the middle, as when it's held, over its
+   own copy of the stage (the photo and the chart in their frame, the globe turned to its place, marked, and the line
+   from its heading); beside the globe, on the half on its link's side. The picture is a screen tall in the middle
+   of a taller section, so the globe keeps its size. */
+:root[data-se-mode="capture"] .t-site [data-charted] {
+  min-height: 100svh;
+  align-content: center;
+}
+
+:root[data-se-mode="capture"] .t-site [data-charted="left"] {
+  padding-right: 50%;
+}
+
+:root[data-se-mode="capture"] .t-site [data-charted="right"] {
+  padding-left: 50%;
+}
+
+.t-callouts-copy {
+  --chart-ink: var(--accent);
+  --chart-gold: var(--color-second-accent, #c9973d);
+  --mark-size: clamp(16px, 1.6vw, 24px);
+  --mark-inset: clamp(14px, 2vw, 32px);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.t-callouts-copy > .t-callouts-plate {
+  inset: calc(50% - 50svh) 0 auto;
+  height: 100svh;
+}
+
+/* The TV's and web page's copy (cutoutSections, cutouts.ts) is a `.t-callouts` of their look, styled as the stage is
+   (its backdrop, a web page's white, filling the section); its parts a screen tall in the middle, as the photo is. */
+.t-callouts-copy > :is(.t-cutouts, .t-cutout-lines, .t-tv-strewn, .t-tv-glass) {
+  inset: calc(50% - 50svh) 0 auto;
+  height: 100svh;
+}
+
+/* dom-to-svg draws each element as the upright box round it, so a tilted photo would come out stretched to that box:
+   upright in a Figma copy. */
+:root[data-se-mode="capture"] .t-cutout {
+  rotate: none;
+}
+
 /* Inside the frame, just over its bottom edge, in the middle. */
 .t-chart-pause {
   position: absolute;
@@ -3906,6 +4420,1159 @@ a:hover > .t-arrow,
 @media (prefers-reduced-motion: reduce) {
   .t-chart-pause {
     display: none;
+  }
+}
+
+/* Opening a callout's link with a journey (journey.ts): the chart's lines on a layer over the whole screen, in the
+   landing's ink, which the script draws and moves. It's a view transition's layer of its own, over both pages and
+   left where it is, so only the script moves it; the pages too ("data-journey" while it plays). */
+.t-journey {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--journey-ink);
+  stroke-width: 1.5;
+  pointer-events: none;
+  view-transition-name: chart-journey;
+}
+
+.t-journey text {
+  fill: var(--journey-ink);
+  stroke: none;
+  font-family: var(--journey-font);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.t-journey-route {
+  stroke-dasharray: 6 6;
+}
+
+::view-transition-group(chart-journey),
+::view-transition-new(chart-journey) {
+  animation: none;
+}
+
+::view-transition-old(chart-journey) {
+  display: none;
+}
+
+:root[data-journey]::view-transition-old(root),
+:root[data-journey]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* Where the journey arrives: a crosshair by the section's heading and a line drawn under it, briefly. */
+.t-journey-mark {
+  position: absolute;
+  z-index: 70;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+/* A hero with the chart over it (a film hero's, a statement's or a cover story's `chart`): the cartography landing's
+   lines in white over the darkened film or photo and under the words, the globe round them (in the accent over a
+   statement with no photo). The frame and its corner marks keep below a header laid over the hero, and the pause
+   button sits inside the frame's bottom edge, in the middle, as on the landing. */
+:is(.t-video-hero, .t-statement, .t-cover)[data-chart] {
+  --chart-ink: #fff;
+  --chart-gold: var(--color-second-accent, #c9973d);
+  --mark-size: clamp(16px, 1.6vw, 24px);
+  --mark-inset: clamp(14px, 2vw, 32px);
+  --chart-top: 0px;
+}
+
+.t-site:has(.t-header[data-overlay]) :is(.t-video-hero, .t-statement[data-hero])[data-chart] {
+  --chart-top: var(--header-height, 0px);
+}
+
+.t-statement[data-chart] {
+  position: relative;
+  isolation: isolate;
+}
+
+.t-statement[data-chart]:not([data-backdrop]) {
+  --chart-ink: var(--accent);
+}
+
+:is(.t-video-hero, .t-statement, .t-cover) > .t-hero-chart {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-callouts-chart {
+  opacity: 0.45;
+}
+
+:is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-frame {
+  top: calc(var(--chart-top) + var(--mark-inset) + var(--mark-size) / 2);
+}
+
+:is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-mark[data-at^="top"] {
+  top: calc(var(--chart-top) + var(--mark-inset));
+}
+
+/* A cover story's words are at its bottom left and the whole of it is its story's link: its pause button keeps to the
+   bottom right, over the link. */
+.t-cover[data-chart] .t-chart-pause {
+  right: calc(var(--mark-inset) + var(--mark-size) + 12px);
+  left: auto;
+  z-index: 2;
+  margin: 0;
+}
+
+.t-video-hero[data-chart] .t-video-hero-pause {
+  right: 0;
+  bottom: calc(var(--mark-inset) + var(--mark-size) / 2 + 10px);
+  left: 0;
+  width: max-content;
+  margin-inline: auto;
+}
+
+/* Drawn in as the page opens, as on the animated landing (within about 3 seconds), then the globe turns; the pause
+   button stops it (data-held on a film hero, also while the film plays over the page; data-paused on a statement or
+   a cover story). A Figma copy gets the still lines. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-frame {
+    animation: chart-fade 0.8s ease-out 0.2s backwards;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-mark {
+    animation: chart-mark 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.3s backwards;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-mark[data-at="top-right"] {
+    animation-delay: 0.4s;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-mark[data-at="bottom-left"] {
+    animation-delay: 0.5s;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-mark[data-at="bottom-right"] {
+    animation-delay: 0.6s;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-circle {
+    animation: chart-draw 1.4s ease-in-out 0.4s backwards;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-ticks {
+    animation: chart-draw 1s linear 1.2s backwards;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-parallels {
+    animation: chart-draw 0.9s ease-out 1.3s backwards;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-meridian {
+    animation:
+      chart-draw 0.9s ease-out 1.4s backwards,
+      chart-turn 30s linear -2.5s infinite;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-meridian[data-turn="1"] {
+    animation-delay: 1.5s, -12.5s;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-meridian[data-turn="2"] {
+    animation-delay: 1.6s, -22.5s;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart]:is([data-held], [data-paused]) .t-chart-meridian {
+    animation-play-state: running, paused;
+  }
+
+  :is(.t-video-hero, .t-statement, .t-cover)[data-chart] .t-chart-gold {
+    animation: chart-draw 1.6s ease-in-out 1.5s backwards;
+  }
+}
+
+/* The chart carried on over a page (the page's Chart lines setting, ChartPage): a parallel along the top of each
+   section after the first, in the section's own colour, faint, graduated every 10° with its latitude at the left; it
+   draws itself in once as it comes into view. Over the sections, under the header. */
+.t-page-chart {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.t-page-parallel {
+  position: absolute;
+  height: 0;
+}
+
+.t-page-parallel svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  opacity: 0.35;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.t-page-parallel-label {
+  position: absolute;
+  top: 14px;
+  left: var(--gutter);
+  opacity: 0.6;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.08em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .t-page-parallel:not([data-drawn]) {
+    visibility: hidden;
+  }
+
+  .t-page-parallel[data-drawn] .t-page-parallel-line {
+    animation: chart-draw 1.2s cubic-bezier(0.65, 0, 0.35, 1) backwards;
+  }
+
+  .t-page-parallel[data-drawn] .t-page-parallel-ticks {
+    animation: chart-fade 0.6s ease-out 0.5s backwards;
+  }
+
+  .t-page-parallel[data-drawn] .t-page-parallel-label {
+    animation: chart-fade 0.6s ease-out 0.7s backwards;
+  }
+}
+
+/* The plotting cursor over the whole page, under a mouse or pen: white, turned dark over light colours, so it reads
+   over the film and the page alike. */
+.t-page-plot {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1;
+  mix-blend-mode: difference;
+}
+
+.t-page-plot .t-plot-dot {
+  fill: none;
+}
+
+.t-page-plot .t-plot-readout {
+  fill: #fff;
+}
+
+/* The cut-outs (Callouts' TV and web page looks, CutoutPointer): the name narrower than the chart's (--cutout-margin),
+   leaving the screen's margins to each link's preview photo, set loose in the margin on its link's side, with a line
+   from the link to a pin on the photo's edge facing it (.t-cutout-pin, the end of its line). A photo comes forward
+   (--focus, 0 to 1, from CutoutPointer) by straightening (--tilt), growing (--grow) and, scrolled through the cards,
+   moving to the middle (--to-x, --to-y); the others dim meanwhile (data-facing). It can be dragged about (--drag-x,
+   --drag-y). Under the name and links, over the photo. */
+.t-callouts:is([data-look="tv"], [data-look="web"]) {
+  --cutout-margin: max(var(--gutter), 21vw);
+  --mark-size: 0px;
+  --mark-inset: clamp(14px, 2vw, 32px);
+  isolation: isolate;
+}
+
+.t-callouts:is([data-look="tv"], [data-look="web"]):not([data-scroll]),
+.t-callouts:is([data-look="tv"], [data-look="web"]) .t-callouts-stage {
+  padding-inline: var(--cutout-margin);
+}
+
+/* Each link's line runs to its cut-out instead (.t-cutout-lines). */
+.t-callouts:is([data-look="tv"], [data-look="web"]) .t-callout-line {
+  display: none;
+}
+
+.t-cutouts {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.t-cutout {
+  --tilt: 0deg;
+  --grow: 1.22;
+  position: absolute;
+  width: min(15vw, 28svh);
+  pointer-events: auto;
+  translate: calc(var(--drag-x, 0px) + var(--to-x, 0px) * var(--focus, 0)) calc(var(--drag-y, 0px) + var(--to-y, 0px) * var(--focus, 0));
+  rotate: calc(var(--tilt) * (1 - var(--focus, 0)));
+  scale: calc(1 + (var(--grow) - 1) * var(--focus, 0));
+  transition:
+    translate 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
+    rotate 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
+    scale 0.45s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.3s ease;
+}
+
+.t-cutout:not([data-photo]) {
+  aspect-ratio: 4 / 5;
+}
+
+.t-cutout[data-at="top-left"] {
+  top: 11%;
+  left: 4.5vw;
+}
+
+.t-cutout[data-at="bottom-left"] {
+  bottom: 12%;
+  left: 6.5vw;
+}
+
+.t-cutout[data-at="top-right"] {
+  top: 13%;
+  right: 5vw;
+}
+
+.t-cutout[data-at="bottom-right"] {
+  right: 3.5vw;
+  bottom: 10%;
+}
+
+.t-callouts[data-interactive] .t-cutout {
+  cursor: grab;
+}
+
+.t-callouts[data-dragging] .t-cutout {
+  cursor: grabbing;
+  transition: opacity 0.3s ease;
+}
+
+/* Scrolled through, the scrolling moves them, without lag. */
+.t-callouts[data-scroll] .t-cutout {
+  transition: opacity 0.3s ease;
+}
+
+.t-callouts[data-scroll="cards"] .t-cutout {
+  --grow: 2.1;
+}
+
+.t-callouts[data-scroll="sections"] .t-cutout {
+  --grow: 1.35;
+}
+
+.t-callouts[data-facing] .t-cutout:not([data-active]) {
+  opacity: 0.4;
+}
+
+.t-cutout[data-active] {
+  z-index: 1;
+}
+
+.t-cutout-frame {
+  position: relative;
+  display: block;
+}
+
+.t-cutout-photo {
+  display: block;
+  width: 100%;
+}
+
+.t-cutout-pin {
+  position: absolute;
+  z-index: 2;
+  translate: -50% -50%;
+}
+
+.t-cutout[data-at$="left"] .t-cutout-pin {
+  left: 100%;
+}
+
+.t-cutout[data-at$="right"] .t-cutout-pin {
+  left: 0;
+}
+
+.t-cutout[data-at^="top"] .t-cutout-pin {
+  top: 32%;
+}
+
+.t-cutout[data-at^="bottom"] .t-cutout-pin {
+  top: 68%;
+}
+
+/* The lines from the links to their cut-outs' pins (CutoutPointer draws them), in the look's ink, over the cut-outs
+   and under the words; one at a time, with its link or section, scrolled through. */
+.t-cutout-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--chart-ink);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.t-cutout-lines path {
+  transition:
+    opacity 0.2s ease,
+    stroke 0.2s ease,
+    stroke-width 0.2s ease;
+}
+
+.t-callouts[data-scroll] .t-cutout-lines path {
+  opacity: var(--shown, 0);
+  visibility: hidden;
+}
+
+.t-callouts[data-scroll] .t-cutout-lines path[data-near] {
+  visibility: visible;
+}
+
+/* A phone: the name the full width, the cut-outs small in the screen's corners, clear of the small link in the top
+   corner, without lines. */
+@media (max-width: 700px) {
+  .t-callouts:is([data-look="tv"], [data-look="web"]) {
+    --cutout-margin: var(--gutter);
+  }
+
+  .t-cutout {
+    width: 22vw;
+  }
+
+  .t-cutout[data-at="top-left"] {
+    top: 9%;
+    left: 5vw;
+  }
+
+  .t-cutout[data-at="top-right"] {
+    top: 10%;
+    right: 5vw;
+  }
+
+  .t-cutout[data-at="bottom-left"] {
+    bottom: 5%;
+    left: 6vw;
+  }
+
+  .t-cutout[data-at="bottom-right"] {
+    right: 4vw;
+    bottom: 6%;
+  }
+
+  .t-callouts[data-scroll="cards"] .t-cutout {
+    --grow: 2.6;
+  }
+
+  .t-cutout-lines {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-cutout {
+    transition: none;
+  }
+}
+
+/* The TV look (Callouts `look: "tv"`): an old TV's screen, dark whatever the colour set, the photo on it in a few tones
+   a colour (the block's own filter, --tv-dither) under a fine checker, dithered, and over it all scanlines, dark
+   corners and a faint reflection (.t-tv-glass). The name in a plain sans with Arial's widths, lowercase, white and
+   glowing with a little of the tape's red and cyan; the links lowercase in parentheses; small type in an early
+   terminal's font. The glyphs are pixels on one grid (--pixel; each glyph as many pixels wide as it has, --px). */
+.t-site .t-callouts[data-look="tv"],
+.t-callouts[data-look="tv"] {
+  --bg: #050608;
+  --fg: #f4f3ee;
+  --muted: rgb(244 243 238 / 0.72);
+  --line: rgb(255 255 255 / 0.2);
+  --accent-text: #ffffff;
+  --chart-ink: #ffffff;
+  --tv-sans: "Arimo", Arial, Helvetica, sans-serif;
+  --tv-pixel: "VT323", ui-monospace, Menlo, monospace;
+  --pixel: max(2px, calc(var(--name-size) * 0.016));
+  background: var(--bg);
+  color: var(--fg);
+}
+
+/* A pixel arrow for a pointer, as an early computer's. */
+.t-callouts[data-look="tv"][data-interactive] {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='17' height='23' shape-rendering='crispEdges'%3E%3Cpath d='M1.5 1.5v16l4-4 3 7 2.5-1-3-6.5h5.5z' fill='%23fff' stroke='%23000'/%3E%3C/svg%3E")
+      1 1,
+    auto;
+}
+
+.t-callouts[data-look="tv"] .t-callouts-name {
+  color: #ffffff;
+  font-family: var(--tv-sans);
+  font-weight: 400;
+  text-transform: lowercase;
+  text-shadow:
+    0 0 0.03em #ffffff,
+    0 0 0.18em rgb(255 255 255 / 0.5),
+    0.025em 0 0 rgb(255 45 85 / 0.35),
+    -0.025em 0 0 rgb(33 212 253 / 0.35);
+}
+
+.t-callouts[data-look="tv"] .t-callouts-lead {
+  color: rgb(255 255 255 / 0.85);
+  font-family: var(--tv-pixel);
+  font-size: max(18px, calc(var(--name-size) * 0.24));
+  font-style: normal;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  word-spacing: 0.5em;
+}
+
+.t-callouts[data-look="tv"] .t-callout-label {
+  color: #ffffff;
+  font-family: var(--tv-sans);
+  font-size: max(16px, calc(var(--label-size) * 0.8));
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  text-shadow: 0 0 0.4em rgb(255 255 255 / 0.45);
+}
+
+.t-callouts[data-look="tv"] .t-callout-label:is(:hover, :focus-visible) {
+  color: #ffffff;
+  text-shadow:
+    0 0 0.25em #ffffff,
+    0 0 0.9em rgb(255 255 255 / 0.6);
+}
+
+.t-callouts[data-look="tv"] .t-callouts-corner {
+  color: #ffffff;
+  font-family: var(--tv-pixel);
+  font-size: 20px;
+  font-weight: 400;
+  text-transform: lowercase;
+}
+
+.t-callouts[data-look="tv"] .t-callouts-photo {
+  opacity: 0.5;
+  filter: var(--tv-dither, none) saturate(1.3) contrast(1.1);
+}
+
+.t-callouts[data-look="tv"] .t-callouts-plate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(rgb(0 0 0 / 0.35) 0 25%, transparent 0 50%) 0 0 / 3px 3px;
+  pointer-events: none;
+}
+
+/* The dithering filter's own picture takes no room. */
+.t-tv-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.t-callouts[data-look="tv"] svg:is(.t-cutout-pin, .t-tv-spark),
+.t-tv-strewn svg,
+.t-tv-glyph-row svg {
+  fill: #ffffff;
+  shape-rendering: crispEdges;
+}
+
+/* On a TV, each cut-out a print with a white edge, taped up and tilted, a pixel sparkle pinned to it. */
+.t-callouts[data-look="tv"] .t-cutout[data-at="top-left"] {
+  --tilt: -7deg;
+}
+
+.t-callouts[data-look="tv"] .t-cutout[data-at="bottom-left"] {
+  --tilt: 4deg;
+}
+
+.t-callouts[data-look="tv"] .t-cutout[data-at="top-right"] {
+  --tilt: 6deg;
+}
+
+.t-callouts[data-look="tv"] .t-cutout[data-at="bottom-right"] {
+  --tilt: -5deg;
+}
+
+.t-callouts[data-look="tv"] .t-cutout-frame {
+  aspect-ratio: 4 / 5;
+  padding: 7px;
+  background: #f1eee4;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.55);
+}
+
+.t-callouts[data-look="tv"] .t-cutout[data-at^="bottom"] .t-cutout-frame {
+  aspect-ratio: 5 / 4;
+}
+
+/* A strip of tape across its top. */
+.t-callouts[data-look="tv"] .t-cutout-frame::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: -9px;
+  left: 50%;
+  width: 40%;
+  height: 18px;
+  background: rgb(255 255 255 / 0.45);
+  translate: -50% 0;
+  rotate: -3deg;
+}
+
+/* A fine checker over the photo, dithering its few tones. */
+.t-callouts[data-look="tv"] .t-cutout-frame::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  background: repeating-conic-gradient(rgb(0 0 0 / 0.3) 0 25%, transparent 0 50%) 0 0 / 2px 2px;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.t-callouts[data-look="tv"] .t-cutout-photo {
+  height: 100%;
+  object-fit: cover;
+  filter: var(--tv-dither, none) contrast(1.08) saturate(1.2);
+}
+
+.t-callouts[data-look="tv"] .t-cutout-pin {
+  --pixel: max(3px, calc(var(--name-size) * 0.022));
+  width: calc(var(--px) * var(--pixel));
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.9));
+}
+
+/* The lines loose and hand-drawn (CutoutPointer bows them), glowing; the one pointed at the strongest. As little
+   specific as can be, so scrolled through each shows only with its link or section. */
+:where(.t-callouts[data-look="tv"]) .t-cutout-lines path {
+  opacity: 0.75;
+  filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.6));
+}
+
+:where(.t-callouts[data-look="tv"]) .t-cutout-lines path[data-active] {
+  opacity: 1;
+  stroke-width: 2.2;
+}
+
+/* A row of glyphs under the name, • * ° + ·, and a few strewn about the screen. */
+.t-tv-glyph-row {
+  position: absolute;
+  top: calc(100% + var(--name-size) * 0.1);
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--name-size) * 0.24);
+  margin: 0;
+  pointer-events: none;
+}
+
+.t-tv-glyph-row svg {
+  width: calc(var(--px) * var(--pixel));
+  height: auto;
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.7));
+}
+
+.t-tv-strewn {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.t-tv-strewn svg {
+  --pixel: max(2px, calc(var(--name-size) * 0.02));
+  position: absolute;
+  width: calc(var(--px) * var(--pixel));
+  height: auto;
+  opacity: 0.75;
+}
+
+/* The glyphs the pointer leaves behind (CutoutPointer), rising and fading. */
+.t-tv-trail {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.t-tv-spark {
+  position: absolute;
+  width: calc(var(--px) * 2px);
+  height: auto;
+  translate: -50% -50%;
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.8));
+  animation: tv-spark 0.9s steps(6) forwards;
+}
+
+/* The glass: scanlines, dark corners and a faint reflection over everything on the screen, and, moving, a faint band
+   rolling down it. */
+.t-tv-glass {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    linear-gradient(112deg, transparent 16%, rgb(255 255 255 / 0.06) 27%, transparent 38%),
+    radial-gradient(ellipse 80% 75% at 50% 50%, transparent 55%, rgb(0 0 0 / 0.72) 100%),
+    repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.24) 0 1px, transparent 1px 3px);
+  box-shadow: inset 0 0 90px rgb(0 0 0 / 0.6);
+}
+
+.t-tv-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 22%;
+  background: linear-gradient(to bottom, transparent, rgb(255 255 255 / 0.05), transparent);
+  translate: 0 -100%;
+}
+
+.t-callouts[data-look="tv"] .t-chart-pause {
+  border-color: rgb(255 255 255 / 0.5);
+  border-radius: 0;
+  background: rgb(5 6 8 / 0.8);
+  color: #ffffff;
+  font-family: var(--tv-pixel);
+  font-size: 18px;
+  text-transform: lowercase;
+}
+
+.t-callouts[data-look="tv"] .t-callouts-hint {
+  color: #ffffff;
+  font-family: var(--tv-pixel);
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+}
+
+.t-callouts[data-look="tv"] .t-callouts-hint::before {
+  content: "(";
+}
+
+.t-callouts[data-look="tv"] .t-callouts-hint::after {
+  content: ")";
+}
+
+.t-callouts[data-look="tv"] .t-callout-card {
+  border-color: rgb(255 255 255 / 0.55);
+  background: rgb(5 6 8 / 0.86);
+  font-family: var(--tv-sans);
+}
+
+.t-callouts[data-look="tv"] :is(.t-callout-card-count, .t-callout-open) {
+  color: #ffffff;
+  font-family: var(--tv-pixel);
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+}
+
+.t-callouts[data-look="tv"] .t-callout-card-title {
+  font-family: var(--tv-sans);
+  font-weight: 400;
+  text-transform: lowercase;
+  text-shadow: 0 0 0.3em rgb(255 255 255 / 0.4);
+}
+
+/* Scrolled through to the sections, the line drawing each in is a tracking line: bright, split red and cyan. */
+.t-callouts[data-look="tv"] .t-callouts-sweep {
+  height: 2px;
+  box-shadow:
+    0 0 10px #ffffff,
+    0 3px 0 rgb(255 45 85 / 0.6),
+    0 -3px 0 rgb(33 212 253 / 0.6);
+}
+
+@media (max-width: 700px) {
+  .t-callouts[data-look="tv"] .t-callout-label {
+    font-size: 18px;
+  }
+
+  .t-tv-glyph-row {
+    position: static;
+    margin-top: 14px;
+  }
+}
+
+/* Animated: the screen switches on (a bright line across its middle opening out to the picture), the name tunes in,
+   the cut-outs are stuck up one by one, the lines draw in and the glyphs pop up, all within about 2 seconds; then the
+   cut-outs drift, the glyphs twinkle, a faint band rolls down the glass and the lines wobble (CutoutPointer), which
+   the button pauses (WCAG 2.2.2). The name and links are there from the start. Still for visitors who ask for less
+   motion, and in a Figma copy. */
+@media (prefers-reduced-motion: no-preference) {
+  .t-callouts[data-look="tv"][data-motion] .t-callouts-plate {
+    animation: tv-on 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-callouts-name {
+    animation: tv-tune 0.7s steps(5) 0.3s backwards;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-cutout {
+    animation: tv-stick 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) 0.7s backwards;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-cutout[data-at="top-right"] {
+    animation-delay: 0.85s;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-cutout[data-at="bottom-left"] {
+    animation-delay: 1s;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-cutout[data-at="bottom-right"] {
+    animation-delay: 1.15s;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-cutout-frame {
+    animation: tv-drift 9s ease-in-out -2s infinite alternate;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-cutout[data-at="top-right"] .t-cutout-frame {
+    animation-duration: 11s;
+    animation-delay: -6s;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-cutout[data-at="bottom-left"] .t-cutout-frame {
+    animation-duration: 10s;
+    animation-delay: -4s;
+    animation-direction: alternate-reverse;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-cutout[data-at="bottom-right"] .t-cutout-frame {
+    animation-duration: 12s;
+    animation-direction: alternate-reverse;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-cutout-lines path {
+    animation: chart-draw 0.7s ease-out 1.4s backwards;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] :is(.t-tv-strewn, .t-tv-glyph-row) svg {
+    animation:
+      tv-pop 0.3s steps(3) 1.2s backwards,
+      tv-twinkle 2.6s steps(2) 1.5s infinite;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] :is(.t-tv-strewn, .t-tv-glyph-row) svg:nth-child(2n) {
+    animation-delay: 1.35s, 2.3s;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] :is(.t-tv-strewn, .t-tv-glyph-row) svg:nth-child(3n) {
+    animation-delay: 1.5s, 3.1s;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-cutout[data-active] .t-cutout-pin {
+    animation: tv-twinkle 0.6s steps(2) infinite;
+  }
+
+  .t-callouts[data-look="tv"][data-motion] .t-tv-glass::after {
+    animation: tv-roll 9s linear 2s infinite;
+  }
+
+  /* As specific as any rule above that sets an animation, so the button stops them all. */
+  .t-callouts[data-look="tv"][data-motion][data-paused] :is(.t-cutout-frame, .t-tv-strewn svg, .t-tv-glyph-row svg, .t-cutout[data-active] .t-cutout-pin),
+  .t-callouts[data-look="tv"][data-motion][data-paused] .t-tv-glass::after {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes tv-on {
+  0% {
+    clip-path: inset(49.6% 0 49.6% 0);
+    filter: brightness(3);
+  }
+
+  40% {
+    clip-path: inset(49.6% 0 49.6% 0);
+    filter: brightness(2);
+  }
+
+  100% {
+    clip-path: inset(0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes tv-tune {
+  0% {
+    opacity: 0.6;
+    transform: translateX(-0.04em);
+  }
+
+  50% {
+    transform: translateX(0.03em);
+  }
+}
+
+@keyframes tv-stick {
+  from {
+    opacity: 0;
+    transform: scale(1.3) rotate(-6deg);
+  }
+}
+
+@keyframes tv-drift {
+  from {
+    transform: translate(0, 0) rotate(0deg);
+  }
+
+  to {
+    transform: translate(5px, -7px) rotate(1.2deg);
+  }
+}
+
+@keyframes tv-pop {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+}
+
+@keyframes tv-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes tv-roll {
+  from {
+    translate: 0 -100%;
+  }
+
+  to {
+    translate: 0 460%;
+  }
+}
+
+@keyframes tv-spark {
+  to {
+    opacity: 0;
+    transform: translateY(-22px) scale(0.5);
+  }
+}
+
+/* The web page look (Callouts `look: "web"`): a page as a browser shows one unstyled, white whatever the colour set.
+   The name big in Helvetica, lowercase, its lines close; everything else in Times at one size, the links blue and
+   underlined (purple once visited, red while pressed). Each link's photo as it is, square-cornered, unframed and
+   straight, with a thin black line from its link, blue while the link's pointed at. No photo behind it all, no
+   glow and no glyphs. */
+.t-site .t-callouts[data-look="web"],
+.t-callouts[data-look="web"] {
+  --bg: #ffffff;
+  --fg: #000000;
+  --muted: #000000;
+  --line: rgb(0 0 0 / 0.2);
+  --accent: #0000ee;
+  --accent-text: #0000ee;
+  --chart-ink: #000000;
+  --web-serif: "Times New Roman", Times, serif;
+  --web-sans: Helvetica, Arial, sans-serif;
+  --web-link: #0000ee;
+  --web-visited: #551a8b;
+  --web-active: #ee0000;
+  --web-size: 20px;
+  color-scheme: light;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--web-serif);
+}
+
+/* The browser's own pointer. */
+.t-callouts[data-look="web"][data-interactive] {
+  cursor: auto;
+}
+
+/* Evenly spaced, as the other looks' names are: Figma sets a pasted name in its own copy of the font and may drop
+   tracking, which would widen it past the copy's. */
+.t-callouts[data-look="web"] .t-callouts-name {
+  color: var(--fg);
+  font-family: var(--web-sans);
+  font-weight: 400;
+  line-height: 0.8;
+  text-transform: lowercase;
+}
+
+.t-callouts[data-look="web"] .t-callouts-lead {
+  bottom: calc(100% + var(--name-size) * 0.12);
+  color: var(--fg);
+  font-family: var(--web-serif);
+  font-size: var(--web-size);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0;
+  word-spacing: normal;
+}
+
+.t-callouts[data-look="web"] :is(.t-callout-label, .t-callouts-corner, .t-callout-open) {
+  color: var(--web-link);
+  font-family: var(--web-serif);
+  font-size: var(--web-size);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  text-transform: none;
+}
+
+.t-callouts[data-look="web"] :is(.t-callout-label, .t-callouts-corner, .t-callout-open):is(:hover, :focus-visible) {
+  color: var(--web-link);
+}
+
+.t-callouts[data-look="web"] :is(.t-callout-label, .t-callouts-corner, .t-callout-open):visited {
+  color: var(--web-visited);
+}
+
+.t-callouts[data-look="web"] :is(.t-callout-label, .t-callouts-corner, .t-callout-open):active {
+  color: var(--web-active);
+}
+
+/* The pin is only where the line ends, on the photo's edge. */
+.t-callouts[data-look="web"] .t-cutout-pin {
+  width: 0;
+  height: 0;
+}
+
+:where(.t-callouts[data-look="web"]) .t-cutout-lines {
+  stroke-width: 1;
+  stroke-linecap: butt;
+}
+
+.t-callouts[data-look="web"] .t-cutout-lines path[data-active] {
+  stroke: var(--web-link);
+}
+
+.t-callouts[data-look="web"] .t-callouts-hint {
+  color: var(--fg);
+  font-family: var(--web-serif);
+  font-size: var(--web-size);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.t-callouts[data-look="web"] .t-callout-card {
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+}
+
+.t-callouts[data-look="web"] :is(.t-callout-card-count, .t-callout-card-title, .t-callout-card-text) {
+  color: var(--fg);
+  font-family: var(--web-serif);
+  font-size: var(--web-size);
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.2;
+}
+
+/* Scrolled through to the sections, the line drawing each in is the blue of a browser's loading bar. */
+.t-callouts[data-look="web"] .t-callouts-sweep {
+  height: 2px;
+  background: var(--web-link);
+}
+
+/* Scrolled through to the sections, they're unstyled too: white, in Times, black, the links and buttons blue and
+   underlined, nothing rounded or set in capitals, whatever their colour set and the site's type. */
+.t-site:has(.t-callouts[data-look="web"][data-scroll="sections"]) :is(section, footer):is(main > *, [data-se-block] > *, .t-site > *):not(.t-callouts) {
+  --bg: #ffffff;
+  --fg: #000000;
+  --muted: #000000;
+  --line: rgb(0 0 0 / 0.2);
+  --surface: rgb(0 0 0 / 0.04);
+  --accent: #0000ee;
+  --accent-text: #0000ee;
+  --on-accent: #ffffff;
+  --emblem-filter: invert(1);
+  --font-display: "Times New Roman", Times, serif;
+  --font-body: "Times New Roman", Times, serif;
+  --font-ui: "Times New Roman", Times, serif;
+  --font-prose: "Times New Roman", Times, serif;
+  --display-weight: 400;
+  --display-case: none;
+  --display-tracking: 0;
+  --ui-case: none;
+  --ui-tracking: 0;
+  --ui-weight: 400;
+  --radius: 0;
+  color-scheme: light;
+  font-family: var(--font-body);
+}
+
+.t-site:has(.t-callouts[data-look="web"][data-scroll="sections"]) .t-button {
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--accent-text);
+  font-size: var(--web-size, 20px);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+/* Animated: the page loads, each photo coming in from the top in a few bands, as a slow connection brought an image
+   in, one after another, then the lines draw in, all within about 2 seconds. Nothing keeps moving, so there's no
+   button to pause it. The name and links are there from the start. Still for visitors who ask for less motion, and
+   in a Figma copy. */
+@media (prefers-reduced-motion: no-preference) {
+  .t-callouts[data-look="web"][data-motion] .t-cutout-photo {
+    animation: web-load 0.8s steps(5, end) 0.2s backwards;
+  }
+
+  .t-callouts[data-look="web"][data-motion] .t-cutout[data-at="top-right"] .t-cutout-photo {
+    animation-delay: 0.45s;
+  }
+
+  .t-callouts[data-look="web"][data-motion] .t-cutout[data-at="bottom-left"] .t-cutout-photo {
+    animation-delay: 0.7s;
+  }
+
+  .t-callouts[data-look="web"][data-motion] .t-cutout[data-at="bottom-right"] .t-cutout-photo {
+    animation-delay: 0.95s;
+  }
+
+  .t-callouts[data-look="web"][data-motion] .t-cutout-lines path {
+    animation: chart-draw 0.5s linear 1.5s backwards;
+  }
+}
+
+@keyframes web-load {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+
+  to {
+    clip-path: inset(0);
   }
 }
 
@@ -5528,6 +7195,60 @@ a:hover > .t-arrow,
   display: none;
 }
 
+/* Held on a scroll-to-sections landing, a newsstand too long for the screen turns its pages with a menu under its
+   grid (pinned.ts), in the filters' type: Previous, the pages' numbers and Next; the page showing underlined, a step
+   past either end faded. */
+.t-cards > .t-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 18px;
+  margin: clamp(24px, 3vw, 40px) max(var(--gutter), calc((100% - var(--max)) / 2)) 0;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-style: var(--ui-style, normal);
+  font-weight: var(--ui-weight);
+  letter-spacing: var(--ui-tracking);
+  text-transform: var(--ui-case);
+}
+
+.t-page {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 24px;
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.t-page:hover {
+  border-bottom-color: color-mix(in srgb, currentColor 40%, transparent);
+}
+
+.t-page[aria-current] {
+  border-bottom-color: currentColor;
+}
+
+.t-page[aria-disabled="true"] {
+  border-bottom-color: transparent;
+  opacity: 0.4;
+  cursor: default;
+}
+
+.t-page-step:first-child .t-arrow {
+  rotate: 180deg;
+}
+
 /* ------------------------------------------------------------------ Mockup note */
 
 /* A small tag under the section it's about, saying where motion, 3D or interaction would go. Magenta, whatever the
@@ -5881,6 +7602,105 @@ a:hover > .t-arrow,
 
 .t-gallery[data-ratio="natural"] .t-gallery-photo {
   height: auto;
+}
+
+.t-gallery .t-section-head {
+  margin-bottom: clamp(16px, 2vw, 24px);
+}
+
+/* A photo that opens larger (GalleryViewer): the whole tile is its button. */
+.t-gallery-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.t-gallery-open:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -4px;
+}
+
+.t-gallery[data-ratio="natural"] .t-gallery-open {
+  height: auto;
+}
+
+/* The photo whole, as large as fits, over the darkened page, with Close above it and Previous, how far through, and
+   Next under it. */
+.t-gallery-dialog {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: clamp(12px, 2.5vw, 32px);
+  border: 0;
+  background: rgb(0 0 0 / 0.92);
+  color: #fff;
+}
+
+.t-gallery-dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.t-gallery-dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.t-gallery-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0;
+}
+
+form.t-gallery-bar {
+  justify-content: flex-end;
+}
+
+.t-gallery-large {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  margin: 0;
+}
+
+.t-gallery-large img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.t-gallery-button {
+  padding: 8px 12px;
+  border: 1px solid rgb(255 255 255 / 0.5);
+  border-radius: var(--radius);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.t-gallery-button:hover {
+  border-color: #fff;
+}
+
+.t-gallery-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.t-gallery-count {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 720px) {

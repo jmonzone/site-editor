@@ -1,5 +1,6 @@
 import { themeStyle, type Swatch } from "../theme.js";
 import type { LayoutProps } from "../render.js";
+import ChartPage from "./components/ChartPage.js";
 import PageGlitch from "./components/PageGlitch.js";
 import SectionLinks from "./components/SectionLinks.js";
 import type { Schema } from "./schema.js";
@@ -38,7 +39,8 @@ export function colorSetCss(sets: readonly ColorSet[]): string {
  * themeStyle), the style (data-look: the shape of type and layout; data-same-type: both sides in one side's type), and each page's blocks. A page takes its colour
  * set from its settings (`page.colors`) and its side from its header (see .t-site:has(.t-header[data-side]) in
  * blocks.css); any section can pick a side and a colour set of its own. The page route puts header blocks before
- * <main> and footers after it, so they stay landmarks.
+ * <main> and footers after it, so they stay landmarks. A page can carry the cartography landing's chart on over it
+ * (`page.chart`, ChartPage), after its sections so its lines lie over them.
  */
 export default function SiteLayout({ site, page, children }: LayoutProps<Schema>) {
   const theme = themeStyle({ fonts: site.fonts });
@@ -51,6 +53,7 @@ export default function SiteLayout({ site, page, children }: LayoutProps<Schema>
       <SectionLinks />
       {site.pageTransition === "glitch" && <PageGlitch sides={[site.sides.a.href, site.sides.b.href]} />}
       {children}
+      {page?.chart && <ChartPage />}
     </div>
   );
 }
