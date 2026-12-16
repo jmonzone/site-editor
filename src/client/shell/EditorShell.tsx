@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import {
   addPage,
   archivePages,
+  developPages,
   deletePages,
   duplicateTarget,
   insertBlock,
@@ -141,14 +142,15 @@ export function EditorShell({
   initialMode = "edit",
 }: EditorShellProps) {
   const [state, dispatch] = useReducer(editorReducer, undefined, () => initialState(initialContent, initialSha, pageList(site, initialContent)[0]?.key ?? "home"));
-  // The draft's pages: a site with editable pages can add, rename, reorder, archive and delete them. Archived pages
-  // are here too (marked), to open and restore, but they aren't on the site.
-  const pages = useMemo(() => pageList(site, state.draft, { withArchived: true }), [site, state.draft]);
+  // The draft's pages: a site with editable pages can add, rename, reorder, archive and delete them. Pages in
+  // development and archived ones are here too (marked), to open, preview, copy and put on the site, but they
+  // aren't on it.
+  const pages = useMemo(() => pageList(site, state.draft, { withArchived: true, withDevelopment: true }), [site, state.draft]);
   const pageOf = (key: string) => pages.find((entry) => entry.key === key);
-  /** A page's address on the site: an archived page has none, so the home page's. */
+  /** A page's address on the site: one in development or archived has none, so the home page's. */
   const sitePath = (key: string) => {
     const entry = findPage(site, stateRef.current.draft, key);
-    return entry && !entry.archived ? entry.path : "/";
+    return entry && !entry.archived && !entry.development ? entry.path : "/";
   };
   const [mode, setMode] = useState<CanvasMode>(initialMode);
   const [device, setDevice] = useState<Device>("desktop");
@@ -230,10 +232,10 @@ export function EditorShell({
     if (key) dispatch({ type: "page", page: key });
   }, [initialContent, initialSha, notify, site, storageKey]);
 
-  // Keep the open page in the editor's URL (?page=/about), so a refresh comes back to it. An archived page isn't at
-  // its address (a page on the site may be), so it's kept by its key.
+  // Keep the open page in the editor's URL (?page=/about), so a refresh comes back to it. A page in development or
+  // an archived one isn't at its address (a page on the site may be), so it's kept by its key.
   const openEntry = findPage(site, state.draft, state.page);
-  const openPath = openEntry && !openEntry.archived ? openEntry.path : state.page;
+  const openPath = openEntry && !openEntry.archived && !openEntry.development ? openEntry.path : state.page;
   useEffect(() => {
     if (!restored.current) return;
     const url = new URL(window.location.href);
@@ -388,7 +390,8 @@ export function EditorShell({
           dispatch({ type: "select", target: owningTarget(message.target) });
           return setFocus({ ...message.target });
         case "navigate": {
-          const next = pageForPath(site, stateRef.current.draft, message.path);
+          // A link in Preview opens the page at its address: the one on the site, or else one in development.
+          const next = pageForPath(site, stateRef.current.draft, message.path, { withDevelopment: true });
           if (next) dispatch({ type: "page", page: next });
           else notify({ tone: "info", text: `${message.path} isn't a page you can edit here.` });
         }
@@ -585,15 +588,22 @@ export function EditorShell({
     });
   }
 
-  /** Adding, renaming, reordering, archiving and deleting pages, as draft edits: Undo takes them back until the next Save. */
+  /**
+   * Adding, renaming, reordering, moving between the site, development and the archive, and deleting pages, as draft
+   * edits: Undo takes them back until the next Save.
+   */
   const pageActions: Omit<PagesActions, "onOpen" | "onCopy"> = {
     onAdd(page) {
       const { draft } = stateRef.current;
-      const problem = pageProblem(draft, null, page.label, page.path);
+      const problem = pageProblem(draft, null, page.label, page.path, page.development);
       if (problem) return problem;
       const added = addPage(draft, page);
       dispatch({ type: "change", draft: added.content, page: added.key });
-      notify({ tone: "success", text: `Added ${page.label.trim()}. Save to keep it.`, action: { label: "Undo", run: () => dispatch({ type: "undo" }) } });
+      notify({
+        tone: "success",
+        text: `Added ${page.label.trim()}${page.development ? " in development" : ""}. Save to keep it.`,
+        action: { label: "Undo", run: () => dispatch({ type: "undo" }) },
+      });
       return null;
     },
     onUpdate(key, changes) {
@@ -619,11 +629,28 @@ export function EditorShell({
     onArchive(keys) {
       const { draft } = stateRef.current;
       const names = keys.map((key) => findPage(site, draft, key)?.label ?? key);
-      const home = keys.some((key) => findPage(site, draft, key)?.path === "/");
+      const home = keys.some((key) => {
+        const entry = findPage(site, draft, key);
+        return entry?.path === "/" && !entry.archived && !entry.development;
+      });
       dispatch({ type: "change", draft: archivePages(draft, keys) });
       notify({
         tone: "info",
         text: `Archived ${names.length === 1 ? names[0] : `${names.length} pages`}: off the site once you save, kept in Pages under Archived.${home ? " The site has no home page (/) now: give another page that address." : ""}`,
+        action: { label: "Undo", run: () => dispatch({ type: "undo" }) },
+      });
+    },
+    onDevelop(keys) {
+      const { draft } = stateRef.current;
+      const names = keys.map((key) => findPage(site, draft, key)?.label ?? key);
+      const home = keys.some((key) => {
+        const entry = findPage(site, draft, key);
+        return entry?.path === "/" && !entry.archived && !entry.development;
+      });
+      dispatch({ type: "change", draft: developPages(draft, keys) });
+      notify({
+        tone: "info",
+        text: `Moved ${names.length === 1 ? names[0] : `${names.length} pages`} to In development: in the editor, its Preview and Copy for Figma, not on the site once you save.${home ? " The site has no home page (/) now: give another page that address." : ""}`,
         action: { label: "Undo", run: () => dispatch({ type: "undo" }) },
       });
     },
@@ -635,7 +662,7 @@ export function EditorShell({
       const addresses = moved.map((entry) => `${findPage(site, draft, entry.key)?.label ?? entry.key} is at ${entry.path}, as its address was taken`).join("; ");
       notify({
         tone: "success",
-        text: `Restored ${names.length === 1 ? names[0] : `${names.length} pages`}. Save to put ${names.length === 1 ? "it" : "them"} back on the site.${addresses ? ` ${addresses}.` : ""}`,
+        text: `Put ${names.length === 1 ? names[0] : `${names.length} pages`} on the site. Save to publish ${names.length === 1 ? "it" : "them"}.${addresses ? ` ${addresses}.` : ""}`,
         action: { label: "Undo", run: () => dispatch({ type: "undo" }) },
       });
     },
@@ -727,15 +754,26 @@ export function EditorShell({
           <span className="se-brand">{site.name}</span>
           {pages.length > 1 && (
             <select className="se-input se-page-select" aria-label="Page" value={state.page} onChange={(event) => dispatch({ type: "page", page: event.target.value })}>
-              {/* Archived pages are in Pages; only the open one is listed here, so the list shows it. */}
+              {/* The pages on the site, then those in development. Archived pages are in Pages; only the open one is listed here, so the list shows it. */}
               {pages
-                .filter((entry) => !entry.archived || entry.key === state.page)
+                .filter((entry) => !entry.development && (!entry.archived || entry.key === state.page))
                 .map((entry) => (
                   <option key={entry.key} value={entry.key}>
                     {entry.label}
                     {entry.archived ? " (archived)" : ""}
                   </option>
                 ))}
+              {pages.some((entry) => entry.development) && (
+                <optgroup label="In development">
+                  {pages
+                    .filter((entry) => entry.development)
+                    .map((entry) => (
+                      <option key={entry.key} value={entry.key}>
+                        {entry.label}
+                      </option>
+                    ))}
+                </optgroup>
+              )}
             </select>
           )}
           <button type="button" className="se-button" onClick={() => setDialog({ kind: "pages" })} title={site.editablePages ? "Open, add, rename, reorder, archive, delete and copy pages" : "Open and copy pages"}>
@@ -789,7 +827,7 @@ export function EditorShell({
               if (file) void chooseImport(file);
             }}
           />
-          <a className="se-icon-button" href={onSite(pageOf(state.page)?.archived ? "/" : (pageOf(state.page)?.path ?? "/"))} target="_blank" rel="noreferrer" aria-label="View live site (opens in a new tab)" title="View live site">
+          <a className="se-icon-button" href={onSite(pageOf(state.page)?.archived || pageOf(state.page)?.development ? "/" : (pageOf(state.page)?.path ?? "/"))} target="_blank" rel="noreferrer" aria-label="View live site (opens in a new tab)" title="View live site">
             <ExternalIcon />
           </a>
           <span className="se-status" role="status" data-dirty={dirty || undefined}>

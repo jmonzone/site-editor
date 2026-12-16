@@ -1283,12 +1283,22 @@ textarea.se-input {
   font-size: 12px;
 }
 
-/* Archived pages: under the rest, folded away. */
-.se-pages-archived {
+/* Pages on the site, in development and archived: three lists, the last two foldable (archived folded away). */
+.se-pages-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: 0;
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.se-pages-group {
   margin-top: 16px;
 }
 
-.se-pages-archived > summary {
+.se-pages-group > summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1297,7 +1307,7 @@ textarea.se-input {
   cursor: pointer;
 }
 
-.se-pages-archived > .se-help {
+.se-pages-group > .se-help {
   margin-bottom: 8px;
 }
 

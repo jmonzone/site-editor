@@ -86,7 +86,7 @@ export function EditorCanvas<D extends SiteDef>({ site, components, layout, edit
   }, []);
 
   const path = state ? findPage(site, state.content, state.page)?.path : undefined;
-  const isPage = (address: string) => !!pageForPath(site, state?.content, address);
+  const isPage = (address: string) => !!pageForPath(site, state?.content, address, { withDevelopment: true });
   usePreviewLinks(state?.mode === "preview" && !capturing, path, isPage, post);
 
   // Tells blocks with motion, such as an intro, how the page is being shown: data-se-mode on <html> is "edit",

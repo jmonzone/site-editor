@@ -171,14 +171,21 @@ export const generateStaticParams = () => pageList(schema, content).map((page) =
 const key = pageForPath(schema, content, `/${slug.join("/")}`); // then content.pages[key].blocks
 ```
 
-**Archived pages:** the Pages window can archive pages (ticked, or one row's archive button): they get `archived: true`
-in `content.json`, keeping their name, address and sections, and leave the site, since `pageList` and `pageForPath`
-skip them (so they 404 and aren't built). They're listed under the rest, folded away as "Archived", to open (the
-page's panel says it's archived), restore or delete. An archived page's address is free for another page; restoring
-it while that address is taken gives it a number on the end, and says so. At least one page stays on the site.
-`pageList(schema, content, { withArchived: true })` lists them too, marked `archived`; `findPage` finds them.
+**On the site, in development, archived:** the Pages window lists a site's pages in three groups. **On the site**
+are the pages the site builds. **In development** (`development: true` in `content.json`) are pages being worked on:
+they open in the editor, its Preview (a link to one's address opens it, if no page on the site has that address)
+and Copy for Figma, but `pageList` and `pageForPath` skip them, so the site doesn't build them (they 404). New pages
+start in development (the add form's "Put it" says where). **Archived** (`archived: true`) pages are kept with their
+name, address and sections, folded away under the rest, to open, put back or delete. Tick pages (on the site or in
+development) to **Put on site**, move **To development** or **Archive**; each row has the same. Pages move up and down
+within their group. Pages in development and archived ones don't hold their address, so a page on the site can have
+it; putting one on the site while its address is taken gives it a number on the end, and says so. At least one page
+stays on the site, and the open page's panel says when it's in development or archived. `pageList(schema, content,
+{ withDevelopment: true, withArchived: true })` lists them too, marked `development` or `archived`;
+`pageForPath(schema, content, path, { withDevelopment: true })` falls back to a page in development; `findPage` finds
+any page; `pageGroup(page)` says `"site"`, `"development"` or `"archived"`.
 
-**Copying names:** each row in the Pages window, archived ones too, has a copy button for that page's name and
+**Copying names:** each row in the Pages window, in every group, has a copy button for that page's name and
 address ("BOAT: Home 6 (/boat/home-6)"), which turns to a tick once copied; **Copy names** copies the ticked pages
 the same way, one a line, e.g. to mention in a prompt. Both work whether or not the pages are editable.
 

@@ -41,6 +41,8 @@ export const ArchiveIcon = () => (
     <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" />
   </Icon>
 );
+/** A flask: a page in development. */
+export const DevelopIcon = () => <Icon><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 15h9" /></Icon>;
 export const UndoIcon = () => <Icon><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4" /></Icon>;
 export const RedoIcon = () => <Icon><path d="m15 14 5-5-5-5M20 9H9a5 5 0 0 0 0 10h4" /></Icon>;
 export const BackIcon = () => <Icon><path d="M15 18l-6-6 6-6" /></Icon>;

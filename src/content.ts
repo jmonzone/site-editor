@@ -3,18 +3,21 @@ import {
   defaultValue,
   fieldAtPath,
   fieldLabel,
-  isArchived,
+  isOnSite,
   isRecord,
   itemLabel,
   newId,
   normalizePath,
   pageField,
+  pageGroup,
   pageKeyFor,
   siteField,
   type Field,
   type ListField,
   type RawBlock,
+  type PageGroup,
   type RawContent,
+  type RawPage,
   type Seg,
   type Shape,
   type SiteDef,
@@ -86,26 +89,33 @@ const updateIn = <T>(value: T, path: readonly Seg[], update: (current: unknown) 
 // Pages, for sites with editable pages. Each edit returns new content, so the draft keeps it for Undo.
 // ---------------------------------------------------------------------------
 
-/** What's wrong with a page's name and address, or null. `key` is the page being changed, null for a new one. */
-export function pageProblem(content: RawContent, key: string | null, label: string, path: string): string | null {
+/**
+ * What's wrong with a page's name and address, or null. `key` is the page being changed, null for a new one
+ * (`development`: added to In development).
+ */
+export function pageProblem(content: RawContent, key: string | null, label: string, path: string, development = false): string | null {
   if (!label.trim()) return "Give the page a name.";
   const clean = normalizePath(path);
   if (!clean) return "Give the page an address, like /about. (/edit and /api are Site Editor's.)";
-  // An archived page isn't on the site, so its address is free for another (and it can have a live page's).
-  const archived = key !== null && isArchived(content.pages[key]);
-  const clash = archived ? undefined : Object.entries(content.pages).find(([other, page]) => other !== key && !isArchived(page) && page.path === clean);
+  // A page in development or an archived one isn't on the site, so its address is free for another (and it can
+  // have a page's on the site). A new page is checked as one on the site unless it's going into development.
+  const offSite = key === null ? development : !isOnSite(content.pages[key]);
+  const clash = offSite ? undefined : Object.entries(content.pages).find(([other, page]) => other !== key && isOnSite(page) && page.path === clean);
   if (clash) return `${clash[1].label ?? clash[0]} is already at ${clean}.`;
   return null;
 }
 
-/** Adds a page at the end, blank or with a copy of another page's sections. Returns the content and the new key. */
-export function addPage(content: RawContent, page: { label: string; path: string; from?: string | null }): { content: RawContent; key: string } {
+/**
+ * Adds a page at the end, blank or with a copy of another page's sections, on the site or (`development`) in
+ * development. Returns the content and the new key.
+ */
+export function addPage(content: RawContent, page: { label: string; path: string; from?: string | null; development?: boolean }): { content: RawContent; key: string } {
   const key = pageKeyFor(page.label, Object.keys(content.pages));
   const blocks = page.from ? pageBlocks(content, page.from).map((entry) => ({ ...structuredClone(entry), id: newId() })) : [];
   const path = normalizePath(page.path) ?? `/${key.toLowerCase()}`;
   // A copy keeps the page's settings too; a blank page has none until one is set, which means the defaults.
   const settings = page.from ? content.pages[page.from]?.settings : undefined;
-  const entry = { label: page.label.trim(), path, ...(settings ? { settings: structuredClone(settings) } : {}), blocks };
+  const entry = { label: page.label.trim(), path, ...(settings ? { settings: structuredClone(settings) } : {}), blocks, ...(page.development ? { development: true as const } : {}) };
   return { content: { ...content, pages: { ...content.pages, [key]: entry } }, key };
 }
 
@@ -119,17 +129,17 @@ export function updatePage(content: RawContent, key: string, changes: { label?: 
   return { ...content, pages: { ...content.pages, [key]: next } };
 }
 
-/** Moves a page up (-1) or down (1) in the list: past the next page on the site, or the next archived one if it's archived. */
+/** Moves a page up (-1) or down (1) in its list: past the next page on the site, in development or archived, as it is. */
 export function movePage(content: RawContent, key: string, delta: number): RawContent {
   const keys = Object.keys(content.pages);
   const from = keys.indexOf(key);
   if (from < 0) return content;
-  const archived = isArchived(content.pages[key]);
+  const group = pageGroup(content.pages[key]);
   const step = Math.sign(delta);
   let to = from;
   for (let left = Math.abs(delta); left > 0; left--) {
     let next = to + step;
-    while (next >= 0 && next < keys.length && isArchived(content.pages[keys[next]!]) !== archived) next += step;
+    while (next >= 0 && next < keys.length && pageGroup(content.pages[keys[next]!]) !== group) next += step;
     if (next < 0 || next >= keys.length) break;
     to = next;
   }
@@ -138,10 +148,10 @@ export function movePage(content: RawContent, key: string, delta: number): RawCo
   return { ...content, pages: Object.fromEntries(keys.map((entry) => [entry, content.pages[entry]!])) };
 }
 
-/** Whether the pages would leave the site without one: a site needs at least one page that isn't archived. */
-const leavesNone = (content: RawContent, keys: readonly string[]) => {
+/** Whether the pages would leave the site without one: a site needs at least one page on it. */
+export const leavesNone = (content: RawContent, keys: readonly string[]) => {
   const going = new Set(keys);
-  return !Object.entries(content.pages).some(([key, page]) => !going.has(key) && !isArchived(page));
+  return !Object.entries(content.pages).some(([key, page]) => !going.has(key) && isOnSite(page));
 };
 
 /** Deletes pages, keeping at least one on the site. */
@@ -151,28 +161,45 @@ export function deletePages(content: RawContent, keys: readonly string[]): RawCo
   return { ...content, pages: Object.fromEntries(Object.entries(content.pages).filter(([key]) => !gone.has(key))) };
 }
 
+/** Takes a page's place markers off: on the site, unless `to` puts it in development or archives it. */
+function placed(page: RawPage, to: PageGroup): RawPage {
+  const { archived: _archived, development: _development, ...rest } = page;
+  return to === "archived" ? { ...rest, archived: true } : to === "development" ? { ...rest, development: true } : rest;
+}
+
 /**
- * Archives pages: they stay in the content, with their sections, name and address, and in the editor (Pages →
- * Archived), but they're off the site. At least one page stays on the site.
+ * Archives pages, on the site or in development: they stay in the content, with their sections, name and address,
+ * and in the editor (Pages → Archived), but they're off the site. At least one page stays on the site.
  */
 export function archivePages(content: RawContent, keys: readonly string[]): RawContent {
   if (leavesNone(content, keys)) return content;
   const going = new Set(keys);
-  return { ...content, pages: Object.fromEntries(Object.entries(content.pages).map(([key, page]) => [key, going.has(key) ? { ...page, archived: true as const } : page])) };
+  return { ...content, pages: Object.fromEntries(Object.entries(content.pages).map(([key, page]) => [key, going.has(key) ? placed(page, "archived") : page])) };
 }
 
 /**
- * Puts archived pages back on the site where they were in the list. One whose address a page on the site has
- * taken since gets a number on the end (`moved`, to tell the person).
+ * Puts pages, on the site or archived, in development: they stay in the content and the editor (Pages → In
+ * development), where they open, preview and copy for Figma, but they're off the site. At least one page stays on
+ * the site. Their addresses stay as they are: a page in development can share one with a page on the site.
+ */
+export function developPages(content: RawContent, keys: readonly string[]): RawContent {
+  if (leavesNone(content, keys)) return content;
+  const going = new Set(keys);
+  return { ...content, pages: Object.fromEntries(Object.entries(content.pages).map(([key, page]) => [key, going.has(key) ? placed(page, "development") : page])) };
+}
+
+/**
+ * Puts pages in development or archived on the site, where they were in the list. One whose address a page on the
+ * site has (or one of the others going on with it) gets a number on the end (`moved`, to tell the person).
  */
 export function restorePages(content: RawContent, keys: readonly string[]): { content: RawContent; moved: { key: string; path: string }[] } {
-  const back = new Set(keys.filter((key) => isArchived(content.pages[key])));
-  const taken = new Set(Object.entries(content.pages).flatMap(([key, page]) => (isArchived(page) || back.has(key) ? [] : [page.path])));
+  const back = new Set(keys.filter((key) => content.pages[key] && !isOnSite(content.pages[key])));
+  const taken = new Set(Object.entries(content.pages).flatMap(([key, page]) => (!isOnSite(page) || back.has(key) ? [] : [page.path])));
   const moved: { key: string; path: string }[] = [];
   const pages = Object.fromEntries(
     Object.entries(content.pages).map(([key, page]) => {
       if (!back.has(key)) return [key, page];
-      const { archived: _archived, ...rest } = page;
+      const rest = placed(page, "site");
       const wanted = page.path ?? `/${key.toLowerCase()}`;
       let path = wanted;
       for (let n = 2; taken.has(path); n++) path = `${wanted === "/" ? "/page" : wanted}-${n}`;

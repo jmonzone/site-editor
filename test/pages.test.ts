@@ -4,6 +4,7 @@ import {
   addPage,
   archivePages,
   deletePages,
+  developPages,
   fieldForTarget,
   getTargetValue,
   isBlockTarget,
@@ -17,7 +18,7 @@ import {
   setTargetValue,
   updatePage,
 } from "../src/content.js";
-import { block, defineSite, f, findPage, normalizeContent, normalizePath, pageForPath, pageKeyFor, pageList } from "../src/schema.js";
+import { block, defineSite, f, findPage, normalizeContent, normalizePath, pageForPath, pageGroup, pageKeyFor, pageList } from "../src/schema.js";
 import { site as fixed } from "./fixtures.js";
 
 const site = defineSite({
@@ -183,6 +184,78 @@ describe("archived pages", () => {
     expect(Object.keys(movePage(content, "home", 1).pages)).toEqual(["old", "about", "home", "notes"]);
     expect(movePage(content, "old", 1)).toBe(content);
     expect(movePage(content, "old", -1)).toBe(content);
+  });
+
+  it("aren't opened in place of a deleted page while a page on the site is left", () => {
+    let state = initialState(content, null, "home");
+    state = editorReducer(state, { type: "change", draft: deletePages(state.draft, ["home"]) });
+    expect(state.page).toBe("about");
+  });
+});
+
+describe("pages in development", () => {
+  const content = normalizeContent(site, {
+    pages: {
+      home: { label: "Home", path: "/", blocks: [note("b1", "hi")] },
+      draft: { label: "New home", path: "/", development: true, blocks: [note("b2", "soon")] },
+      about: { label: "About", path: "/about" },
+      lab: { label: "Lab", path: "/lab", development: true },
+      both: { label: "Both", path: "/both", development: true, archived: true },
+      maybe: { label: "Maybe", path: "/maybe", development: "yes" },
+    },
+  });
+
+  it("are off the site but in the editor's list, with their address, sections and the flag (archived wins)", () => {
+    expect(content.pages.draft).toEqual({ label: "New home", path: "/", development: true, blocks: [{ id: "b2", type: "note", data: { text: "soon" } }] });
+    expect(content.pages.both).toEqual({ label: "Both", path: "/both", archived: true, blocks: [] });
+    expect(content.pages.maybe).not.toHaveProperty("development");
+    expect(["home", "draft", "both"].map((key) => pageGroup(content.pages[key]))).toEqual(["site", "development", "archived"]);
+    expect(pageList(site, content).map((page) => page.key)).toEqual(["home", "about", "maybe"]);
+    expect(pageList(site, content, { withDevelopment: true }).map((page) => page.key)).toEqual(["home", "draft", "about", "lab", "maybe"]);
+    expect(pageList(site, content, { withDevelopment: true, withArchived: true })).toContainEqual({ key: "lab", label: "Lab", path: "/lab", development: true });
+    expect(findPage(site, content, "draft")).toEqual({ key: "draft", label: "New home", path: "/", development: true });
+  });
+
+  it("aren't at their address on the site, but are in Preview, where a page on the site comes first", () => {
+    expect(pageForPath(site, content, "/lab")).toBeUndefined();
+    expect(pageForPath(site, content, "/lab", { withDevelopment: true })).toBe("lab");
+    expect(pageForPath(site, content, "/", { withDevelopment: true })).toBe("home");
+    expect(pageForPath(site, content, "/both", { withDevelopment: true })).toBeUndefined();
+  });
+
+  it("move from the site or the archive, and go on the site, an address taken getting a number", () => {
+    const moved = developPages(content, ["about", "both"]);
+    expect(moved.pages.about).toEqual({ label: "About", path: "/about", development: true, blocks: [] });
+    expect(moved.pages.both).toEqual({ label: "Both", path: "/both", development: true, blocks: [] });
+    const back = restorePages(moved, ["about", "draft"]);
+    expect(back.content.pages.about).toEqual({ label: "About", path: "/about", blocks: [] });
+    expect(back.content.pages.draft).toMatchObject({ label: "New home", path: "/page-2" });
+    expect(back.content.pages.draft).not.toHaveProperty("development");
+    expect(back.moved).toEqual([{ key: "draft", path: "/page-2" }]);
+    // Archiving one takes its development flag off.
+    expect(archivePages(content, ["lab"]).pages.lab).toEqual({ label: "Lab", path: "/lab", archived: true, blocks: [] });
+  });
+
+  it("leave at least one page on the site; pages in development can always go", () => {
+    expect(developPages(content, ["home", "about", "maybe"])).toBe(content);
+    expect(archivePages(content, ["home", "about", "maybe", "lab"])).toBe(content);
+    expect(deletePages(content, ["home", "about", "maybe"])).toBe(content);
+    expect(Object.keys(deletePages(content, ["draft", "lab"]).pages)).toEqual(["home", "about", "both", "maybe"]);
+  });
+
+  it("can share an address with a page on the site, and are added as new pages", () => {
+    expect(pageProblem(content, "lab", "Lab", "/about")).toBeNull();
+    expect(pageProblem(content, null, "Another", "/about", true)).toBeNull();
+    expect(pageProblem(content, null, "Another", "/about")).toBe("About is already at /about.");
+    const added = addPage(content, { label: "Sketch", path: "/sketch", development: true });
+    expect(added.content.pages[added.key]).toMatchObject({ label: "Sketch", path: "/sketch", development: true });
+    expect(addPage(content, { label: "Live", path: "/live" }).content.pages.live).not.toHaveProperty("development");
+  });
+
+  it("reorder among themselves", () => {
+    expect(Object.keys(movePage(content, "lab", -1).pages)).toEqual(["home", "lab", "draft", "about", "both", "maybe"]);
+    expect(movePage(content, "draft", -1)).toBe(content);
+    expect(Object.keys(movePage(content, "about", 1).pages)).toEqual(["home", "draft", "lab", "both", "maybe", "about"]);
   });
 
   it("aren't opened in place of a deleted page while a page on the site is left", () => {
