@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { editorReducer, initialState } from "../src/client/shell/state.js";
 import {
+  addOption,
   addPage,
   archivePages,
   deletePages,
@@ -11,6 +12,7 @@ import {
   isSelectable,
   movePage,
   namedLists,
+  optionProblem,
   PAGE_ROOT,
   pageProblem,
   renameSwatch,
@@ -18,7 +20,7 @@ import {
   setTargetValue,
   updatePage,
 } from "../src/content.js";
-import { block, defineSite, f, findPage, normalizeContent, normalizePath, pageForPath, pageGroup, pageKeyFor, pageList } from "../src/schema.js";
+import { block, defineSite, f, findPage, normalizeContent, normalizePath, optionName, pageForPath, pageGroup, pageKeyFor, pageList, pageName, pageOptions } from "../src/schema.js";
 import { site as fixed } from "./fixtures.js";
 
 const site = defineSite({
@@ -100,7 +102,8 @@ describe("page edits", () => {
   it("say what's wrong with a name or address", () => {
     expect(pageProblem(content, null, " ", "/x")).toMatch(/name/);
     expect(pageProblem(content, null, "X", "")).toMatch(/address/);
-    expect(pageProblem(content, null, "X", "/About")).toBe("About is already at /about.");
+    expect(pageProblem(content, null, "X", "/About")).toBe("About is already at /about. To try another version of it, add an option to it.");
+    expect(pageProblem(content, "home", "Home", "/About")).toBe("About is already at /about.");
     expect(pageProblem(content, "about", "About us", "/about")).toBeNull();
   });
 
@@ -151,18 +154,20 @@ describe("archived pages", () => {
     expect(findPage(site, content, "old")).toEqual({ key: "old", label: "Old home", path: "/", archived: true });
   });
 
-  it("archive and come back where they were, an address taken since getting a number", () => {
+  it("archive and come back where they were; one at a page's address takes its place, which goes to development", () => {
     const archived = archivePages(content, ["about"]);
     expect(archived.pages.about).toMatchObject({ archived: true, path: "/about" });
     expect(pageForPath(site, archived, "/about")).toBeUndefined();
     const back = restorePages(archived, ["about", "old"]);
-    expect(Object.keys(back.content.pages)).toEqual(["home", "old", "about", "notes"]);
+    expect(Object.keys(back.content.pages)).toEqual(["old", "home", "about", "notes"]);
     expect(back.content.pages.about).toEqual({ label: "About", path: "/about", blocks: [] });
-    expect(back.content.pages.old).toMatchObject({ label: "Old home", path: "/page-2" });
+    expect(back.content.pages.old).toMatchObject({ label: "Home", path: "/" });
     expect(back.content.pages.old).not.toHaveProperty("archived");
-    expect(back.moved).toEqual([{ key: "old", path: "/page-2" }]);
+    expect(back.content.pages.home).toMatchObject({ label: "Home", path: "/", development: true });
+    expect(back.swapped).toEqual([{ key: "old", out: "home" }]);
+    expect(pageForPath(site, back.content, "/")).toBe("old");
     // A page that isn't archived is left as it is.
-    expect(restorePages(content, ["home"]).content.pages.home).toBe(content.pages.home);
+    expect(restorePages(content, ["home"]).content).toBe(content);
   });
 
   it("leave at least one page on the site, archiving or deleting; archived ones can always go", () => {
@@ -171,19 +176,20 @@ describe("archived pages", () => {
     expect(Object.keys(deletePages(content, ["old"]).pages)).toEqual(["home", "about", "notes"]);
   });
 
-  it("free their address for a page on the site, and may share one", () => {
-    expect(pageProblem(content, null, "New home", "/")).toBe("Home is already at /.");
+  it("keep their address, which a page at another can't move to", () => {
+    expect(pageProblem(content, null, "New home", "/")).toBe("Home is already at /. To try another version of it, add an option to it.");
     const archived = archivePages(content, ["home"]);
-    expect(pageProblem(archived, null, "New home", "/")).toBeNull();
-    expect(pageProblem(archived, "about", "About", "/")).toBeNull();
-    expect(pageProblem(content, "old", "Old home", "/about")).toBeNull();
+    expect(pageProblem(archived, "about", "About", "/")).toBe("Home is already at /.");
+    expect(pageProblem(content, "old", "Old home", "/about")).toBe("About is already at /about.");
+    expect(pageProblem(content, "old", "Old home", "/old")).toBeNull();
   });
 
-  it("reorder among their own kind: past the next page on the site, or the next archived one", () => {
+  it("reorder among their own kind, a page's options going with it", () => {
     expect(Object.keys(movePage(content, "about", -1).pages)).toEqual(["about", "home", "old", "notes"]);
-    expect(Object.keys(movePage(content, "home", 1).pages)).toEqual(["old", "about", "home", "notes"]);
-    expect(movePage(content, "old", 1)).toBe(content);
-    expect(movePage(content, "old", -1)).toBe(content);
+    expect(Object.keys(movePage(content, "home", 1).pages)).toEqual(["about", "home", "old", "notes"]);
+    // "old" is an option of the home page, so it moves with it.
+    expect(Object.keys(movePage(content, "old", 1).pages)).toEqual(["about", "home", "old", "notes"]);
+    expect(movePage(content, "notes", 1)).toBe(content);
   });
 
   it("aren't opened in place of a deleted page while a page on the site is left", () => {
@@ -223,15 +229,16 @@ describe("pages in development", () => {
     expect(pageForPath(site, content, "/both", { withDevelopment: true })).toBeUndefined();
   });
 
-  it("move from the site or the archive, and go on the site, an address taken getting a number", () => {
+  it("move from the site or the archive, and go on the site, one at a page's address in its place", () => {
     const moved = developPages(content, ["about", "both"]);
     expect(moved.pages.about).toEqual({ label: "About", path: "/about", development: true, blocks: [] });
     expect(moved.pages.both).toEqual({ label: "Both", path: "/both", development: true, blocks: [] });
     const back = restorePages(moved, ["about", "draft"]);
     expect(back.content.pages.about).toEqual({ label: "About", path: "/about", blocks: [] });
-    expect(back.content.pages.draft).toMatchObject({ label: "New home", path: "/page-2" });
-    expect(back.content.pages.draft).not.toHaveProperty("development");
-    expect(back.moved).toEqual([{ key: "draft", path: "/page-2" }]);
+    // The page's name goes with its place on the site.
+    expect(back.content.pages.draft).toEqual({ label: "Home", path: "/", blocks: [{ id: "b2", type: "note", data: { text: "soon" } }] });
+    expect(back.content.pages.home).toMatchObject({ label: "Home", path: "/", development: true });
+    expect(back.swapped).toEqual([{ key: "draft", out: "home" }]);
     // Archiving one takes its development flag off.
     expect(archivePages(content, ["lab"]).pages.lab).toEqual({ label: "Lab", path: "/lab", archived: true, blocks: [] });
   });
@@ -243,18 +250,19 @@ describe("pages in development", () => {
     expect(Object.keys(deletePages(content, ["draft", "lab"]).pages)).toEqual(["home", "about", "both", "maybe"]);
   });
 
-  it("can share an address with a page on the site, and are added as new pages", () => {
-    expect(pageProblem(content, "lab", "Lab", "/about")).toBeNull();
-    expect(pageProblem(content, null, "Another", "/about", true)).toBeNull();
-    expect(pageProblem(content, null, "Another", "/about")).toBe("About is already at /about.");
+  it("at a page's address are its options; new pages are added at new ones", () => {
+    expect(pageProblem(content, "lab", "Lab", "/about")).toBe("About is already at /about.");
+    expect(pageProblem(content, "draft", "Home", "/")).toBeNull();
+    expect(pageProblem(content, null, "Another", "/about")).toBe("About is already at /about. To try another version of it, add an option to it.");
     const added = addPage(content, { label: "Sketch", path: "/sketch", development: true });
     expect(added.content.pages[added.key]).toMatchObject({ label: "Sketch", path: "/sketch", development: true });
     expect(addPage(content, { label: "Live", path: "/live" }).content.pages.live).not.toHaveProperty("development");
   });
 
-  it("reorder among themselves", () => {
-    expect(Object.keys(movePage(content, "lab", -1).pages)).toEqual(["home", "lab", "draft", "about", "both", "maybe"]);
-    expect(movePage(content, "draft", -1)).toBe(content);
+  it("reorder among themselves, a page's options going with it", () => {
+    // "draft" is the home page's option, so "lab" is the only new page in development.
+    expect(movePage(content, "lab", -1)).toBe(content);
+    expect(Object.keys(movePage(content, "home", 1).pages)).toEqual(["about", "home", "draft", "lab", "both", "maybe"]);
     expect(Object.keys(movePage(content, "about", 1).pages)).toEqual(["home", "draft", "lab", "both", "maybe", "about"]);
   });
 
@@ -262,6 +270,89 @@ describe("pages in development", () => {
     let state = initialState(content, null, "home");
     state = editorReducer(state, { type: "change", draft: deletePages(state.draft, ["home"]) });
     expect(state.page).toBe("about");
+  });
+});
+
+describe("page options", () => {
+  const content = normalizeContent(site, {
+    pages: {
+      home: { label: "Home", path: "/", blocks: [note("b1", "hi")] },
+      about: { label: "About", path: "/about", option: " Photo story ", blocks: [note("b2", "story")] },
+      chapters: { label: "About", path: "/about", option: "Chapters", development: true },
+      lab: { label: "Lab", path: "/lab", development: true },
+      timeline: { label: "About", path: "/about", option: "Timeline", archived: true },
+      labTwo: { label: "Lab", path: "/lab", option: "Two", development: true },
+      blank: { label: "Blank", path: "/blank", option: "  " },
+    },
+  });
+  const all = pageList(site, content, { withDevelopment: true, withArchived: true });
+
+  it("keep their names, trimmed (a blank one is none), and are listed with them", () => {
+    expect(content.pages.about!.option).toBe("Photo story");
+    expect(content.pages.blank).not.toHaveProperty("option");
+    expect(findPage(site, content, "chapters")).toEqual({ key: "chapters", label: "About", path: "/about", development: true, option: "Chapters" });
+    expect(pageName(findPage(site, content, "chapters")!)).toBe("About · Chapters");
+    expect(pageName(findPage(site, content, "home")!)).toBe("Home");
+    expect(optionName(findPage(site, content, "lab")!)).toBe("Lab");
+    // The site has only the one on it.
+    expect(pageList(site, content).map((page) => page.key)).toEqual(["home", "about", "blank"]);
+    expect(pageForPath(site, content, "/about", { withDevelopment: true })).toBe("about");
+  });
+
+  it("are grouped by address under the version that stands for the page", () => {
+    const groups = pageOptions(all);
+    expect(groups.map((group) => [group.path, group.head.key, group.options.map((page) => page.key), group.archived.map((page) => page.key)])).toEqual([
+      ["/", "home", [], []],
+      ["/about", "about", ["chapters"], ["timeline"]],
+      ["/lab", "lab", ["labTwo"], []],
+      ["/blank", "blank", [], []],
+    ]);
+  });
+
+  it("are added after the page's others, at its address with its name, in development", () => {
+    const added = addOption(content, "about", { option: " Cards ", from: "about" });
+    expect(added.key).toBe("aboutCards");
+    expect(Object.keys(added.content.pages)).toEqual(["home", "about", "chapters", "lab", "timeline", "aboutCards", "labTwo", "blank"]);
+    expect(added.content.pages.aboutCards).toMatchObject({ label: "About", path: "/about", option: "Cards", development: true, blocks: [{ type: "note", data: { text: "story" } }] });
+    expect(added.content.pages.aboutCards!.blocks[0]!.id).not.toBe("b2");
+    expect(addOption(content, "about", { option: "Blank" }).content.pages.aboutBlank!.blocks).toEqual([]);
+  });
+
+  it("need a name of their own among the page's", () => {
+    expect(optionProblem(content, null, "about", " ")).toBe("Give the option a name.");
+    expect(optionProblem(content, null, "about", "Chapters")).toBe("About already has an option called Chapters.");
+    expect(optionProblem(content, null, "chapters", "Photo story")).toBe("About already has an option called Photo story.");
+    expect(optionProblem(content, "chapters", "chapters", "Chapters")).toBeNull();
+    expect(optionProblem(content, null, "home", "Chapters")).toBeNull();
+  });
+
+  it("are renamed and moved with their page, and renamed on their own", () => {
+    const moved = updatePage(content, "about", { label: "About me", path: "/about-me" });
+    expect(["about", "chapters", "timeline"].map((key) => [moved.pages[key]!.label, moved.pages[key]!.path, moved.pages[key]!.option])).toEqual([
+      ["About me", "/about-me", "Photo story"],
+      ["About me", "/about-me", "Chapters"],
+      ["About me", "/about-me", "Timeline"],
+    ]);
+    expect(moved.pages.lab).toBe(content.pages.lab);
+    const renamed = updatePage(content, "chapters", { option: " Story chapters " });
+    expect(renamed.pages.chapters!.option).toBe("Story chapters");
+    expect(renamed.pages.about).toEqual(content.pages.about);
+    expect(updatePage(content, "about", { option: "" }).pages.about).not.toHaveProperty("option");
+  });
+
+  it("go on the site in the page's place, which becomes one of its options, each keeping its name", () => {
+    const { content: swapped, swapped: told } = restorePages(content, ["chapters"]);
+    expect(told).toEqual([{ key: "chapters", out: "about" }]);
+    expect(Object.keys(swapped.pages)).toEqual(["home", "chapters", "about", "lab", "timeline", "labTwo", "blank"]);
+    expect(swapped.pages.chapters).toEqual({ label: "About", path: "/about", option: "Chapters", blocks: [] });
+    expect(swapped.pages.about).toMatchObject({ option: "Photo story", development: true });
+    expect(pageForPath(site, swapped, "/about")).toBe("chapters");
+    // And back.
+    expect(pageForPath(site, restorePages(swapped, ["about"]).content, "/about")).toBe("about");
+    // A new page's option goes on the site with nothing to swap.
+    const lab = restorePages(content, ["labTwo"]);
+    expect(lab.swapped).toEqual([]);
+    expect(pageForPath(site, lab.content, "/lab")).toBe("labTwo");
   });
 });
 

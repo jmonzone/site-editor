@@ -156,7 +156,8 @@ A demo site can show every block in every style; client sites spread the same bl
 
 ## Pages
 
-The top bar's **Pages** opens every page of the site: open one, tick several to copy for Figma (shift-click ticks a range), and, on a site with
+The top bar's **Pages** opens every page of the site: open one, tick several to copy for Figma (shift-click ticks a range;
+**Select live pages** ticks just the pages on the site, one an address, without their options), and, on a site with
 editable pages, add a page (blank or a copy of another), rename it or give it another address, reorder them and
 delete them. Page edits are draft edits like any other: Undo brings a deleted page back until you save. The open page is
 kept in the editor's address (`?page=/about`), so a refresh comes back to it.
@@ -173,20 +174,31 @@ const key = pageForPath(schema, content, `/${slug.join("/")}`); // then content.
 
 **On the site, in development, archived:** the Pages window lists a site's pages in three groups. **On the site**
 are the pages the site builds. **In development** (`development: true` in `content.json`) are pages being worked on:
-they open in the editor, its Preview (a link to one's address opens it, if no page on the site has that address)
-and Copy for Figma, but `pageList` and `pageForPath` skip them, so the site doesn't build them (they 404). New pages
-start in development (the add form's "Put it" says where). **Archived** (`archived: true`) pages are kept with their
-name, address and sections, folded away under the rest, to open, put back or delete. Tick pages (on the site or in
-development) to **Put on site**, move **To development** or **Archive**; each row has the same. Pages move up and down
-within their group. Pages in development and archived ones don't hold their address, so a page on the site can have
-it; putting one on the site while its address is taken gives it a number on the end, and says so. At least one page
-stays on the site, and the open page's panel says when it's in development or archived. `pageList(schema, content,
-{ withDevelopment: true, withArchived: true })` lists them too, marked `development` or `archived`;
-`pageForPath(schema, content, path, { withDevelopment: true })` falls back to a page in development; `findPage` finds
-any page; `pageGroup(page)` says `"site"`, `"development"` or `"archived"`.
+they open in the editor, its Preview and Copy for Figma, but `pageList` and `pageForPath` skip them, so the site
+doesn't build them (they 404). **Archived** (`archived: true`) pages are kept with their name, address and sections,
+folded away under the rest, to open, put back or delete. Tick pages (on the site or in development) to **Put on
+site**, move **To development** or **Archive**; each row has the same. Pages move up and down within their group, with
+their options. At least one page stays on the site, and the open page's panel says when it's in development or
+archived.
+
+**Options:** pages that share an address are one page's options, other versions of it to try: the one on the site
+and those in development or archived (folded away under it), e.g. ten designs of `/about`. They share the page's
+name (`label`); each has its own option name (`option` in `content.json`, e.g. "Chapters"). **Add option** on a page's
+row adds one in development, starting from any of its versions or blank. **Put on site** on an option swaps it with
+the one on the site, which becomes an option in development (named as it was), so it can go back. Renaming a page or
+giving it another address does the same for its options; an option can be renamed on its own. A page's options
+appear under its row in the Pages window and in the **Option** menu beside the page menu. In Preview a link to the
+page opens the option of it last opened, so a landing's links can be seen going to one option of another page. Frames
+copied for Figma are named with the option ("About · Chapters · Desktop"). A new page goes at an address no page has
+(in development or on the site); a page in development at an address the site doesn't have is a new page, which can
+have options of its own. `pageList(schema, content, { withDevelopment: true, withArchived: true })` lists every
+version, marked `development` or `archived` and with its `option`; `pageOptions(entries)` groups them by address;
+`pageName(entry)` gives "About · Chapters"; `pageForPath(schema, content, path, { withDevelopment: true })` falls back
+to a page in development; `findPage` finds any page; `pageGroup(page)` says `"site"`, `"development"` or
+`"archived"`.
 
 **Copying names:** each row in the Pages window, in every group, has a copy button for that page's name and
-address ("BOAT: Home 6 (/boat/home-6)"), which turns to a tick once copied; **Copy names** copies the ticked pages
+address ("BOAT · Home 6 (/boat)"), which turns to a tick once copied; **Copy names** copies the ticked pages
 the same way, one a line, e.g. to mention in a prompt. Both work whether or not the pages are editable.
 
 **Page fields:** settings every page has, such as its colour set: `defineSite({ ..., pageFields: { colors: f.pick(…) } })`.
@@ -224,6 +236,11 @@ repo.
   elsewhere, only its own origin and `editorOrigins`.
 - **Save** writes `content.json` and uploads into the site's folder. Commit and push from there to deploy.
   Published versions come from the site's git history.
+- **Zoom**, beside the screen sizes: **Fit** shows the page at the width it's copied for Figma at (1440px for
+  Desktop, 820 for Tablet, 390 for Phone), scaled down to fit the space (the menu says how far, "Fit (58%)"), so a
+  narrow window still shows the desktop layout. **75%, 50%, 25%** zoom out as the browser does: the page's screen
+  grows, so more of the page shows and a full-screen section still fills what shows; on Desktop the page fills the
+  space at a wider layout. The zoom is remembered between visits. Editing works at any zoom.
 
 The app is in `studio/`, uses this repo's own `next` and `react`, and imports the package source directly. It
 runs on webpack because Turbopack can't map the source's `./schema.js` imports to `.ts` files.
@@ -371,7 +388,9 @@ frame tall. Switch the preview's device to change it.
 It copies the page as editable layers: SVG as text, which Figma turns into a frame named after the page and
 device ("Landing: Split gate · Desktop") holding real text (Inter, Source Serif 4…) and vector shapes. Photos and CSS backgrounds
 are embedded already cropped to their box, with any CSS `filter` (blur, brightness) baked in. Blend modes,
-`mask-image` fades, shadows, pseudo-elements and other sites' iframes (video embeds) don't carry over.
+`mask-image` fades, shadows, pseudo-elements, canvases and other sites' iframes (video embeds) don't carry over. A part
+drawn on a canvas (a 3D scene, say) can show a picture of it instead while `<html>` has `data-se-mode="capture"`; until
+the picture is in place it marks itself `data-se-busy`, and the capture waits for it (up to 15 seconds).
 
 **Only in Figma copies.** Any section can be ticked **Only in Figma copies** in its panel, for notes that go with a
 page but aren't part of it, such as a storyboard of motion it will have. The site leaves it out, and so does the

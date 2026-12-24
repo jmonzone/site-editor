@@ -1,5 +1,5 @@
-import { findPage, isFigmaOnly, isRecord, normalizeContent, type RawContent, type SiteDef } from "../schema.js";
-import { capturePage, CaptureError, combineSvgs, frameName } from "./capture.js";
+import { isFigmaOnly, isRecord, normalizeContent, optionName, pageList, pageName, pageOptions, type RawContent, type SiteDef } from "../schema.js";
+import { boardSvg, capturePage, CaptureError, combineSvgs, frameName } from "./capture.js";
 
 /** The most pages one Copy for Figma takes. */
 const MAX_CAPTURE_PAGES = 24;
@@ -212,11 +212,21 @@ export function createEditorRoutes(site: SiteDef, options: EditorRouteOptions = 
       if (!env.local) return fail("Capturing for Figma only runs under `next dev`.", 403);
       const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
       const { content, page, width, device } = body ?? {};
-      // One page, or several (`pages`), which come out side by side in one SVG, a frame each.
-      const pages = Array.isArray(body?.pages) ? body.pages : [page];
       if (!isRecord(content)) return fail("Missing content or page.", 400);
       // Pages by the draft's own list, since a site's pages can be added and renamed in the editor.
-      const labelOf = (key: string) => findPage(site, isRecord(content.pages) ? (content as { pages: Record<string, unknown> }) : null, key)?.label;
+      const list = isRecord(content.pages) ? (content as { pages: Record<string, unknown> }) : null;
+      const entries = pageList(site, list, { withDevelopment: true, withArchived: true });
+      const entryOf = (key: string) => entries.find((entry) => entry.key === key);
+      // A frame is named after the page and, for one of its options, the option: "About · Chapters".
+      const labelOf = (key: string) => {
+        const entry = entryOf(key);
+        return entry ? pageName(entry) : undefined;
+      };
+      // With `options`, the page with its options in development (the one on the site first); else one page, or
+      // several (`pages`), side by side in one SVG, a frame each.
+      const group = body?.options === true && typeof page === "string" ? pageOptions(entries).find((entry) => [entry.head, ...entry.options, ...entry.archived].some((one) => one.key === page)) : undefined;
+      if (body?.options === true && !group) return fail("Missing content or page.", 400);
+      const pages: unknown[] = group ? [group.head, ...group.options].map((entry) => entry.key) : Array.isArray(body?.pages) ? body.pages : [page];
       if (pages.length === 0 || !pages.every((key): key is string => typeof key === "string" && !!labelOf(key))) return fail("Missing content or page.", 400);
       if (pages.length > MAX_CAPTURE_PAGES) return fail(`Copy at most ${MAX_CAPTURE_PAGES} pages at a time.`, 400);
       if (typeof width !== "number" || !Number.isInteger(width) || width < 240 || width > 3840) return fail("Unsupported width.", 400);
@@ -235,12 +245,35 @@ export function createEditorRoutes(site: SiteDef, options: EditorRouteOptions = 
           return combineSvgs([{ svg: page, name }, { svg: extra, name: extraName }], { name, direction: "column" });
         };
         let captured: string;
-        if (pages.length === 1) captured = await capture(pages[0]!);
-        else {
+        const size = `${typeof device === "string" && device.trim() ? `${device.trim()}, ` : ""}${width}px wide`;
+        if (group) {
+          // A board: the page's name and address over it, the one on the site, a line, then its options, each titled.
           const svgs = await mapLimit(pages, 3, capture);
-          captured = combineSvgs(
-            svgs.map((svg, index) => ({ svg, name: frameName(labelOf(pages[index]!)!, device) })),
-            { name: frameName(`${pages.length} pages`, device) },
+          const frames = pages.map((key, index) => {
+            const entry = entryOf(key)!;
+            return { svg: svgs[index]!, name: frameName(pageName(entry), device), title: optionName(entry) };
+          });
+          const live = !group.head.development && !group.head.archived;
+          const count = group.options.length;
+          captured = boardSvg(live ? [{ frames: frames.slice(0, 1) }, { frames: frames.slice(1) }] : [{ frames }], {
+            name: frameName(`${group.head.label}, ${count === 1 ? "1 option" : `${count} options`}`, device),
+            title: group.head.label,
+            subtitle: `${group.path} · ${size}`,
+          });
+        } else if (pages.length === 1) captured = await capture(pages[0]!);
+        else {
+          // Several pages: side by side, each titled with its name.
+          const svgs = await mapLimit(pages, 3, capture);
+          captured = boardSvg(
+            [
+              {
+                frames: svgs.map((svg, index) => {
+                  const entry = entryOf(pages[index]!)!;
+                  return { svg, name: frameName(pageName(entry), device), title: pageName(entry) };
+                }),
+              },
+            ],
+            { name: frameName(`${pages.length} pages`, device), subtitle: size },
           );
         }
         return new Response(captured, { headers: { "Content-Type": "image/svg+xml", "Cache-Control": "no-store" } });

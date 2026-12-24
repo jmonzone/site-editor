@@ -356,6 +356,12 @@ export interface RawPage {
    * In development), but not on the site. Never set with `archived`.
    */
   development?: true;
+  /**
+   * With `editablePages`: what this version of the page is called among its options, e.g. "Chapters". Pages that
+   * share an address are one page's options: the one on the site, if there is one, and those in development or
+   * archived. They share the page's name (`label`) too; this tells them apart.
+   */
+  option?: string;
 }
 
 export interface RawContent {
@@ -499,6 +505,46 @@ export interface PageEntry {
   archived?: true;
   /** Set (true) on a page in development: in the editor, its Preview and Copy for Figma, not on the site. */
   development?: true;
+  /** The option's name, on a page that's one of its address's options, e.g. "Chapters". */
+  option?: string;
+}
+
+/** A page's full name, its option's after its own: "About · Chapters", or "About". For frames, files and notices. */
+export const pageName = (page: { label: string; option?: string }) => (page.option ? `${page.label} · ${page.option}` : page.label);
+
+/** What an option is called among the page's options: its option name, or else the page's name. */
+export const optionName = (page: { label: string; option?: string }) => page.option ?? page.label;
+
+/**
+ * One page with its options: the versions that share its address. `head` stands for the page: the one on the site,
+ * else the first in development, else the first archived. `options` are the rest in development, `archived` the
+ * rest archived, in the content's order.
+ */
+export interface PageOptions {
+  path: string;
+  head: PageEntry;
+  options: PageEntry[];
+  archived: PageEntry[];
+}
+
+const entryGroup = (entry: PageEntry): PageGroup => (entry.archived ? "archived" : entry.development ? "development" : "site");
+const RANK: Record<PageGroup, number> = { site: 0, development: 1, archived: 2 };
+
+/**
+ * The editor's list of pages from `pageList(…, { withDevelopment: true, withArchived: true })`: one entry per
+ * address, with its options, in the order of the versions that stand for them. Which list a page is in (on the
+ * site, in development, archived) is its head's.
+ */
+export function pageOptions(entries: readonly PageEntry[]): PageOptions[] {
+  const byPath = new Map<string, PageEntry[]>();
+  for (const entry of entries) byPath.set(entry.path, [...(byPath.get(entry.path) ?? []), entry]);
+  const groups = [...byPath.entries()].map(([path, members]) => {
+    const head = members.reduce((best, entry) => (RANK[entryGroup(entry)] < RANK[entryGroup(best)] ? entry : best));
+    const rest = members.filter((entry) => entry !== head);
+    return { path, head, options: rest.filter((entry) => !entry.archived), archived: rest.filter((entry) => entry.archived) };
+  });
+  const order = new Map(entries.map((entry, index) => [entry.key, index]));
+  return groups.sort((a, b) => order.get(a.head.key)! - order.get(b.head.key)!);
 }
 
 /** Whether a page in the content is archived (with `editablePages`). */
@@ -535,6 +581,7 @@ export function pageList(
           label: typeof entry.label === "string" ? entry.label : (def.pages[key]?.label ?? key),
           path: typeof entry.path === "string" ? entry.path : (def.pages[key]?.path ?? `/${key}`),
           ...(group === "archived" ? { archived: true as const } : group === "development" ? { development: true as const } : {}),
+          ...(typeof entry.option === "string" && entry.option.trim() ? { option: entry.option } : {}),
         },
       ];
     });
@@ -597,8 +644,8 @@ export function normalizeContent(def: SiteDef, raw: unknown): RawContent {
     };
     if (def.editablePages) {
       // Every page gets a name and a unique address; a clash gets a number on the end. A page in development or an
-      // archived one isn't on the site, so it keeps its address without taking it from a page that is (putting it on
-      // the site sorts out a clash).
+      // archived one isn't on the site, so it keeps its address without taking it from a page that is: sharing one
+      // makes it one of that page's options (putting it on the site swaps it for the one there).
       const label = typeof page.label === "string" && page.label.trim() ? page.label : (def.pages[key]?.label ?? key);
       const wanted = normalizePath(page.path) ?? normalizePath(def.pages[key]?.path) ?? (def.pages[key]?.path === "/" ? "/" : `/${key.toLowerCase()}`);
       const group = pageGroup(page);
@@ -607,8 +654,15 @@ export function normalizeContent(def: SiteDef, raw: unknown): RawContent {
         for (let n = 2; paths.has(path); n++) path = `${wanted === "/" ? "/page" : wanted}-${n}`;
         paths.add(path);
       }
-      const { label: _label, path: _path, archived: _archived, development: _development, ...rest } = pages[key]!;
-      pages[key] = { label, path, ...rest, ...(group === "archived" ? { archived: true as const } : group === "development" ? { development: true as const } : {}) };
+      const option = typeof page.option === "string" && page.option.trim() ? page.option.trim() : null;
+      const { label: _label, path: _path, archived: _archived, development: _development, option: _option, ...rest } = pages[key]!;
+      pages[key] = {
+        label,
+        path,
+        ...(option ? { option } : {}),
+        ...rest,
+        ...(group === "archived" ? { archived: true as const } : group === "development" ? { development: true as const } : {}),
+      };
     }
   }
   return { ...root, site: normalizeValue(siteField(def), root.site) as Record<string, unknown>, pages };

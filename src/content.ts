@@ -11,9 +11,11 @@ import {
   pageField,
   pageGroup,
   pageKeyFor,
+  pageOptions,
   siteField,
   type Field,
   type ListField,
+  type PageEntry,
   type RawBlock,
   type PageGroup,
   type RawContent,
@@ -89,20 +91,31 @@ const updateIn = <T>(value: T, path: readonly Seg[], update: (current: unknown) 
 // Pages, for sites with editable pages. Each edit returns new content, so the draft keeps it for Undo.
 // ---------------------------------------------------------------------------
 
+/** The pages at an address: one page's options (the one on the site, those in development, archived ones). */
+const optionKeys = (content: RawContent, path: string | undefined) => Object.keys(content.pages).filter((key) => content.pages[key]!.path === path);
+
 /**
- * What's wrong with a page's name and address, or null. `key` is the page being changed, null for a new one
- * (`development`: added to In development).
+ * What's wrong with a page's name and address, or null. `key` is the page being changed, null for a new one. An
+ * address another page has, on the site or not, is that page's: a new version of it is added as one of its options.
  */
-export function pageProblem(content: RawContent, key: string | null, label: string, path: string, development = false): string | null {
+export function pageProblem(content: RawContent, key: string | null, label: string, path: string): string | null {
   if (!label.trim()) return "Give the page a name.";
   const clean = normalizePath(path);
   if (!clean) return "Give the page an address, like /about. (/edit and /api are Site Editor's.)";
-  // A page in development or an archived one isn't on the site, so its address is free for another (and it can
-  // have a page's on the site). A new page is checked as one on the site unless it's going into development.
-  const offSite = key === null ? development : !isOnSite(content.pages[key]);
-  const clash = offSite ? undefined : Object.entries(content.pages).find(([other, page]) => other !== key && isOnSite(page) && page.path === clean);
-  if (clash) return `${clash[1].label ?? clash[0]} is already at ${clean}.`;
-  return null;
+  const own = key === null ? [] : optionKeys(content, content.pages[key]?.path);
+  const clash = Object.entries(content.pages).filter(([other, page]) => !own.includes(other) && page.path === clean);
+  if (!clash.length) return null;
+  const [other, page] = clash.find(([, entry]) => isOnSite(entry)) ?? clash[0]!;
+  const name = page.label ?? other;
+  return key === null ? `${name} is already at ${clean}. To try another version of it, add an option to it.` : `${name} is already at ${clean}.`;
+}
+
+/** What's wrong with an option's name, or null: one is needed, and the page's other options have theirs. */
+export function optionProblem(content: RawContent, key: string | null, of: string, option: string): string | null {
+  const name = option.trim();
+  if (!name) return "Give the option a name.";
+  const taken = optionKeys(content, content.pages[of]?.path).some((other) => other !== key && (content.pages[other]!.option ?? content.pages[other]!.label)?.trim() === name);
+  return taken ? `${content.pages[of]?.label ?? of} already has an option called ${name}.` : null;
 }
 
 /**
@@ -111,41 +124,97 @@ export function pageProblem(content: RawContent, key: string | null, label: stri
  */
 export function addPage(content: RawContent, page: { label: string; path: string; from?: string | null; development?: boolean }): { content: RawContent; key: string } {
   const key = pageKeyFor(page.label, Object.keys(content.pages));
-  const blocks = page.from ? pageBlocks(content, page.from).map((entry) => ({ ...structuredClone(entry), id: newId() })) : [];
   const path = normalizePath(page.path) ?? `/${key.toLowerCase()}`;
-  // A copy keeps the page's settings too; a blank page has none until one is set, which means the defaults.
-  const settings = page.from ? content.pages[page.from]?.settings : undefined;
-  const entry = { label: page.label.trim(), path, ...(settings ? { settings: structuredClone(settings) } : {}), blocks, ...(page.development ? { development: true as const } : {}) };
+  const entry = { label: page.label.trim(), path, ...copied(content, page.from), ...(page.development ? { development: true as const } : {}) };
   return { content: { ...content, pages: { ...content.pages, [key]: entry } }, key };
 }
 
-/** Renames a page and/or moves it to another address. */
-export function updatePage(content: RawContent, key: string, changes: { label?: string; path?: string }): RawContent {
-  const page = content.pages[key];
-  if (!page) return content;
-  const next = { ...page };
-  if (changes.label !== undefined) next.label = changes.label.trim();
-  if (changes.path !== undefined) next.path = normalizePath(changes.path) ?? page.path;
-  return { ...content, pages: { ...content.pages, [key]: next } };
+/** A page's sections with fresh ids and its settings, to start another from; none from a blank page. */
+function copied(content: RawContent, from: string | null | undefined): Pick<RawPage, "blocks" | "settings"> {
+  const blocks = from ? pageBlocks(content, from).map((entry) => ({ ...structuredClone(entry), id: newId() })) : [];
+  // A copy keeps the page's settings too; a blank page has none until one is set, which means the defaults.
+  const settings = from ? content.pages[from]?.settings : undefined;
+  return { ...(settings ? { settings: structuredClone(settings) } : {}), blocks };
 }
 
-/** Moves a page up (-1) or down (1) in its list: past the next page on the site, in development or archived, as it is. */
-export function movePage(content: RawContent, key: string, delta: number): RawContent {
+/**
+ * Adds an option to the page `of`: another version of it, at its address with its name, in development, blank or
+ * starting from `from`'s sections. It goes after the page's other options. Returns the content and the new key.
+ */
+export function addOption(content: RawContent, of: string, option: { option: string; from?: string | null }): { content: RawContent; key: string } {
+  const page = content.pages[of];
+  if (!page) return { content, key: of };
+  const label = page.label ?? of;
+  const key = pageKeyFor(`${label} ${option.option}`, Object.keys(content.pages));
+  const entry: RawPage = { label, path: page.path ?? `/${of.toLowerCase()}`, option: option.option.trim(), ...copied(content, option.from), development: true };
   const keys = Object.keys(content.pages);
-  const from = keys.indexOf(key);
+  const last = Math.max(...optionKeys(content, page.path).map((other) => keys.indexOf(other)));
+  keys.splice(last + 1, 0, key);
+  const pages = { ...content.pages, [key]: entry };
+  return { content: { ...content, pages: Object.fromEntries(keys.map((entry) => [entry, pages[entry]!])) }, key };
+}
+
+/**
+ * Renames a page and/or moves it to another address, with its options (they share both), and/or (`option`) renames
+ * this one among them: an empty name takes it off.
+ */
+export function updatePage(content: RawContent, key: string, changes: { label?: string; path?: string; option?: string }): RawContent {
+  const page = content.pages[key];
+  if (!page) return content;
+  const group = new Set(optionKeys(content, page.path));
+  const label = changes.label?.trim();
+  const path = changes.path === undefined ? undefined : (normalizePath(changes.path) ?? page.path);
+  const pages = Object.fromEntries(
+    Object.entries(content.pages).map(([other, entry]) => {
+      if (!group.has(other)) return [other, entry];
+      const next = { ...entry, ...(label !== undefined ? { label } : {}), ...(path !== undefined ? { path } : {}) };
+      if (other === key && changes.option !== undefined) {
+        const { option: _option, ...rest } = next;
+        return [other, changes.option.trim() ? { ...rest, option: changes.option.trim() } : rest];
+      }
+      return [other, next];
+    }),
+  );
+  return { ...content, pages };
+}
+
+/**
+ * Moves a page, with its options, up (-1) or down (1) among the pages in its list (on the site, in development or
+ * archived): past the next one, with its options. A page's options are kept together after it.
+ */
+export function movePage(content: RawContent, key: string, delta: number): RawContent {
+  const groups = pageOptions(pageEntries(content));
+  const from = groups.findIndex((group) => [group.head, ...group.options, ...group.archived].some((entry) => entry.key === key));
   if (from < 0) return content;
-  const group = pageGroup(content.pages[key]);
+  const list = (index: number) => pageGroup(content.pages[groups[index]!.head.key]);
   const step = Math.sign(delta);
   let to = from;
   for (let left = Math.abs(delta); left > 0; left--) {
     let next = to + step;
-    while (next >= 0 && next < keys.length && pageGroup(content.pages[keys[next]!]) !== group) next += step;
-    if (next < 0 || next >= keys.length) break;
+    while (next >= 0 && next < groups.length && list(next) !== list(from)) next += step;
+    if (next < 0 || next >= groups.length) break;
     to = next;
   }
   if (to === from) return content;
-  keys.splice(to, 0, keys.splice(from, 1)[0]!);
-  return { ...content, pages: Object.fromEntries(keys.map((entry) => [entry, content.pages[entry]!])) };
+  groups.splice(to, 0, groups.splice(from, 1)[0]!);
+  // Each page's versions together, in the order they were in.
+  const keys = Object.keys(content.pages);
+  const order = groups.flatMap((group) => keys.filter((other) => content.pages[other]!.path === group.path));
+  return { ...content, pages: Object.fromEntries(order.map((entry) => [entry, content.pages[entry]!])) };
+}
+
+/** The content's pages as the editor lists them (for `pageOptions`): their names, addresses and lists. */
+function pageEntries(content: RawContent): PageEntry[] {
+  return Object.entries(content.pages).map(([key, page]) => {
+    const group = pageGroup(page);
+    return {
+      key,
+      label: page.label ?? key,
+      path: page.path ?? `/${key.toLowerCase()}`,
+      ...(group === "archived" ? { archived: true as const } : group === "development" ? { development: true as const } : {}),
+      ...(page.option ? { option: page.option } : {}),
+    };
+  });
 }
 
 /** Whether the pages would leave the site without one: a site needs at least one page on it. */
@@ -189,26 +258,29 @@ export function developPages(content: RawContent, keys: readonly string[]): RawC
 }
 
 /**
- * Puts pages in development or archived on the site, where they were in the list. One whose address a page on the
- * site has (or one of the others going on with it) gets a number on the end (`moved`, to tell the person).
+ * Puts pages in development or archived on the site. One that's an option of a page on the site takes its place
+ * there (`swapped`, to tell the person): it gets the page's name and place in the list, and the one that was on the
+ * site moves to the page's options in development, so it can go back. Of several options of one page, the last wins.
  */
-export function restorePages(content: RawContent, keys: readonly string[]): { content: RawContent; moved: { key: string; path: string }[] } {
-  const back = new Set(keys.filter((key) => content.pages[key] && !isOnSite(content.pages[key])));
-  const taken = new Set(Object.entries(content.pages).flatMap(([key, page]) => (!isOnSite(page) || back.has(key) ? [] : [page.path])));
-  const moved: { key: string; path: string }[] = [];
-  const pages = Object.fromEntries(
-    Object.entries(content.pages).map(([key, page]) => {
-      if (!back.has(key)) return [key, page];
-      const rest = placed(page, "site");
-      const wanted = page.path ?? `/${key.toLowerCase()}`;
-      let path = wanted;
-      for (let n = 2; taken.has(path); n++) path = `${wanted === "/" ? "/page" : wanted}-${n}`;
-      taken.add(path);
-      if (path !== page.path) moved.push({ key, path });
-      return [key, { ...rest, path }];
-    }),
-  );
-  return { content: { ...content, pages }, moved };
+export function restorePages(content: RawContent, keys: readonly string[]): { content: RawContent; swapped: { key: string; out: string }[] } {
+  let pages = content.pages;
+  const swapped: { key: string; out: string }[] = [];
+  for (const key of keys) {
+    const page = pages[key];
+    if (!page || isOnSite(page)) continue;
+    const out = Object.keys(pages).find((other) => other !== key && isOnSite(pages[other]) && pages[other]!.path === page.path);
+    if (!out) {
+      pages = { ...pages, [key]: placed(page, "site") };
+      continue;
+    }
+    const order = Object.keys(pages);
+    const [at, was] = [order.indexOf(out), order.indexOf(key)];
+    [order[at], order[was]] = [key, out];
+    const next = { ...pages, [key]: { ...placed(page, "site"), label: pages[out]!.label ?? page.label }, [out]: placed(pages[out]!, "development") };
+    pages = Object.fromEntries(order.map((entry) => [entry, next[entry]!]));
+    swapped.push({ key, out });
+  }
+  return { content: pages === content.pages ? content : { ...content, pages }, swapped: swapped.filter((entry, index) => !swapped.slice(index + 1).some((later) => later.out === entry.key)) };
 }
 
 // ---------------------------------------------------------------------------

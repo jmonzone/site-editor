@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
+  addOption,
   addPage,
   archivePages,
   developPages,
@@ -17,6 +18,7 @@ import {
   owningTarget,
   pageBlocks,
   pageProblem,
+  optionProblem,
   matchesNamedList,
   namedLists,
   parentTarget,
@@ -35,14 +37,29 @@ import {
   type Target,
 } from "../../content.js";
 import { isCanvasMessage, type BlockAction, type CanvasMessage, type CanvasMode, type ShellState } from "../../protocol.js";
-import { findPage, isFigmaOnly, newBlock, normalizeContent, pageForPath, pageList, publicUploadsPath, type RawContent, type Seg, type SiteDef } from "../../schema.js";
-import { DesktopIcon, DownloadIcon, ExternalIcon, HistoryIcon, PagesIcon, PhoneIcon, RedoIcon, TabletIcon, UndoIcon, UploadIcon } from "../icons.js";
+import {
+  findPage,
+  isFigmaOnly,
+  newBlock,
+  normalizeContent,
+  optionName,
+  pageForPath,
+  pageList,
+  pageName,
+  pageOptions,
+  publicUploadsPath,
+  type RawContent,
+  type Seg,
+  type SiteDef,
+} from "../../schema.js";
+import { CameraIcon, DesktopIcon, DownloadIcon, ExternalIcon, HistoryIcon, PagesIcon, PhoneIcon, RedoIcon, TabletIcon, UndoIcon, UploadIcon } from "../icons.js";
 import { applyImport, buildTransfer, planImport, readTransfer, transferImages, type ImportPlan } from "../../transfer.js";
 import { CaptureButton } from "./CaptureButton.js";
 import { AddBlockDialog, ConflictDialog, HistoryDialog, ImportDialog, PagesDialog, RestoreDialog, type PagesActions } from "./dialogs.js";
 import type { FieldHandlers } from "./Fields.js";
 import { Panel } from "./Panel.js";
 import { editorReducer, initialState, referencedUploads, type Upload } from "./state.js";
+import { frameGeometry, useSize, useZoom, ZOOMS, type Zoom } from "./zoom.js";
 import { prepareUpload } from "./uploads.js";
 
 export interface EditorShellProps {
@@ -147,14 +164,39 @@ export function EditorShell({
   // aren't on it.
   const pages = useMemo(() => pageList(site, state.draft, { withArchived: true, withDevelopment: true }), [site, state.draft]);
   const pageOf = (key: string) => pages.find((entry) => entry.key === key);
-  /** A page's address on the site: one in development or archived has none, so the home page's. */
-  const sitePath = (key: string) => {
-    const entry = findPage(site, stateRef.current.draft, key);
-    return entry && !entry.archived && !entry.development ? entry.path : "/";
+  // Each page with its options (the versions at its address), for the page and option pickers.
+  const groups = useMemo(() => pageOptions(pages), [pages]);
+  const openGroup = groups.find((group) => [group.head, ...group.options, ...group.archived].some((entry) => entry.key === state.page));
+  /**
+   * A page's address on the site: an option's is its page's, if that's on the site. A new page in development or an
+   * archived one has none, so the home page's.
+   */
+  const sitePath = (key: string, content = stateRef.current.draft) => {
+    const entry = findPage(site, content, key);
+    return entry && pageForPath(site, content, entry.path) ? entry.path : "/";
+  };
+  /**
+   * The option last opened of each page (by address), so Preview and the page picker show a page as it was last
+   * looked at: links to it go to that option, e.g. to see a landing's links into another page's option.
+   */
+  const shown = useRef(new Map<string, string>());
+  /** The page at an address: the option of it last opened, else the one on the site, else one in development. */
+  const keyAt = (path: string, { withArchived = false } = {}) => {
+    const { draft } = stateRef.current;
+    const last = shown.current.get(path);
+    if (last && draft.pages[last]?.path === path) return last;
+    return pageForPath(site, draft, path, { withDevelopment: true }) ?? (withArchived ? pageList(site, draft, { withArchived: true }).find((entry) => entry.path === path)?.key : undefined);
   };
   const [mode, setMode] = useState<CanvasMode>(initialMode);
   const [device, setDevice] = useState<Device>("desktop");
-  const captureWidth = DEVICES.find((entry) => entry.value === device)!.captureWidth;
+  const deviceEntry = DEVICES.find((entry) => entry.value === device)!;
+  const captureWidth = deviceEntry.captureWidth;
+  const [zoom, setZoom] = useZoom();
+  const stage = useRef<HTMLDivElement>(null);
+  const stageSize = useSize(stage);
+  // Where the preview sits: null fills the stage (Desktop at 100%), else the page's own screen and its scale.
+  const geometry = stageSize ? frameGeometry(zoom, stageSize, captureWidth, device === "desktop") : null;
+  const framed = geometry ? geometry.framed : device !== "desktop";
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [publishing, setPublishing] = useState<"idle" | "publishing" | "deploying">("idle");
@@ -236,6 +278,10 @@ export function EditorShell({
   // an archived one isn't at its address (a page on the site may be), so it's kept by its key.
   const openEntry = findPage(site, state.draft, state.page);
   const openPath = openEntry && !openEntry.archived && !openEntry.development ? openEntry.path : state.page;
+  const [openKey, openAddress] = [openEntry?.key, openEntry?.path];
+  useEffect(() => {
+    if (openKey && openAddress) shown.current.set(openAddress, openKey);
+  }, [openKey, openAddress]);
   useEffect(() => {
     if (!restored.current) return;
     const url = new URL(window.location.href);
@@ -390,8 +436,9 @@ export function EditorShell({
           dispatch({ type: "select", target: owningTarget(message.target) });
           return setFocus({ ...message.target });
         case "navigate": {
-          // A link in Preview opens the page at its address: the one on the site, or else one in development.
-          const next = pageForPath(site, stateRef.current.draft, message.path, { withDevelopment: true });
+          // A link in Preview opens the page at its address: the option of it last opened, else the one on the
+          // site, or else one in development.
+          const next = keyAt(message.path);
           if (next) dispatch({ type: "page", page: next });
           else notify({ tone: "info", text: `${message.path} isn't a page you can edit here.` });
         }
@@ -534,7 +581,7 @@ export function EditorShell({
       const file = new Blob([JSON.stringify(buildTransfer(site, draft, page, assets))], { type: "application/json" });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(file);
-      const label = (findPage(site, draft, page)?.label ?? page).replace(/\s*[:/\\]\s*/g, " - ").replace(/[*?"<>|]/g, "");
+      const label = nameOf(draft, page).replace(/\s*[:/\\]\s*/g, " - ").replace(/[*?"<>|]/g, "");
       link.download = `${label} (${site.name}).page.json`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
@@ -592,10 +639,15 @@ export function EditorShell({
    * Adding, renaming, reordering, moving between the site, development and the archive, and deleting pages, as draft
    * edits: Undo takes them back until the next Save.
    */
+  /** A page's full name, its option's after its own, e.g. "About · Chapters". */
+  const nameOf = (content: RawContent, key: string) => {
+    const entry = findPage(site, content, key);
+    return entry ? pageName(entry) : key;
+  };
   const pageActions: Omit<PagesActions, "onOpen" | "onCopy"> = {
     onAdd(page) {
       const { draft } = stateRef.current;
-      const problem = pageProblem(draft, null, page.label, page.path, page.development);
+      const problem = pageProblem(draft, null, page.label, page.path);
       if (problem) return problem;
       const added = addPage(draft, page);
       dispatch({ type: "change", draft: added.content, page: added.key });
@@ -608,9 +660,26 @@ export function EditorShell({
     },
     onUpdate(key, changes) {
       const { draft } = stateRef.current;
-      const problem = pageProblem(draft, key, changes.label, changes.path);
+      // A page's name and address go for its options too. Its option name may be left blank (none) on the page's
+      // own row, which has its name, not on an option's, which has only that.
+      const page = changes.label !== undefined && changes.path !== undefined ? pageProblem(draft, key, changes.label, changes.path) : null;
+      const needed = changes.option !== undefined && (changes.label === undefined || changes.option.trim() !== "");
+      const problem = page ?? (needed ? optionProblem(draft, key, key, changes.option!) : null);
       if (problem) return problem;
       dispatch({ type: "change", draft: updatePage(draft, key, changes) });
+      return null;
+    },
+    onAddOption(of, option) {
+      const { draft } = stateRef.current;
+      const problem = optionProblem(draft, null, of, option.option);
+      if (problem) return problem;
+      const added = addOption(draft, of, option);
+      dispatch({ type: "change", draft: added.content, page: added.key });
+      notify({
+        tone: "success",
+        text: `Added ${option.option.trim()}, an option of ${draft.pages[of]?.label ?? of}, in development. Save to keep it.`,
+        action: { label: "Undo", run: () => dispatch({ type: "undo" }) },
+      });
       return null;
     },
     onMove(key, delta) {
@@ -618,7 +687,7 @@ export function EditorShell({
     },
     onDelete(keys) {
       const { draft } = stateRef.current;
-      const names = keys.map((key) => findPage(site, draft, key)?.label ?? key);
+      const names = keys.map((key) => nameOf(draft, key));
       dispatch({ type: "change", draft: deletePages(draft, keys) });
       notify({
         tone: "info",
@@ -628,7 +697,7 @@ export function EditorShell({
     },
     onArchive(keys) {
       const { draft } = stateRef.current;
-      const names = keys.map((key) => findPage(site, draft, key)?.label ?? key);
+      const names = keys.map((key) => nameOf(draft, key));
       const home = keys.some((key) => {
         const entry = findPage(site, draft, key);
         return entry?.path === "/" && !entry.archived && !entry.development;
@@ -642,7 +711,7 @@ export function EditorShell({
     },
     onDevelop(keys) {
       const { draft } = stateRef.current;
-      const names = keys.map((key) => findPage(site, draft, key)?.label ?? key);
+      const names = keys.map((key) => nameOf(draft, key));
       const home = keys.some((key) => {
         const entry = findPage(site, draft, key);
         return entry?.path === "/" && !entry.archived && !entry.development;
@@ -656,22 +725,28 @@ export function EditorShell({
     },
     onRestore(keys) {
       const { draft } = stateRef.current;
-      const names = keys.map((key) => findPage(site, draft, key)?.label ?? key);
-      const { content, moved } = restorePages(draft, keys);
+      const names = keys.map((key) => nameOf(draft, key));
+      const { content, swapped } = restorePages(draft, keys);
       dispatch({ type: "change", draft: content });
-      const addresses = moved.map((entry) => `${findPage(site, draft, entry.key)?.label ?? entry.key} is at ${entry.path}, as its address was taken`).join("; ");
+      const out = swapped.map((entry) => `${optionName(findPage(site, draft, entry.out) ?? { label: entry.out })} moved to its options`).join("; ");
       notify({
         tone: "success",
-        text: `Put ${names.length === 1 ? names[0] : `${names.length} pages`} on the site. Save to publish ${names.length === 1 ? "it" : "them"}.${addresses ? ` ${addresses}.` : ""}`,
+        text: `Put ${names.length === 1 ? names[0] : `${names.length} pages`} on the site. Save to publish ${names.length === 1 ? "it" : "them"}.${out ? ` ${out}, in development.` : ""}`,
         action: { label: "Undo", run: () => dispatch({ type: "undo" }) },
       });
     },
   };
 
   /** Copies the open page, or `chosen` pages side by side, a frame each. */
-  async function copyForFigma(chosen?: string[]) {
+  /**
+   * Copies the open page, or `chosen` pages side by side, a frame each, titled. With `withOptions`, the page
+   * (`chosen[0]`, else the open one) and its options in development: a board with the page's name over it, the one
+   * on the site, a line, then the options, each titled.
+   */
+  async function copyForFigma(chosen?: string[], { withOptions = false } = {}) {
     const { draft, uploads, page } = stateRef.current;
     const several = chosen && chosen.length > 1 ? chosen : null;
+    const group = withOptions ? pageOptions(pageList(site, draft, { withDevelopment: true, withArchived: true })).find((entry) => [entry.head, ...entry.options, ...entry.archived].some((one) => one.key === (chosen?.[0] ?? page))) : undefined;
     const width = captureWidth;
     const deviceLabel = DEVICES.find((entry) => entry.value === device)!.label;
     const assets = Object.fromEntries(Object.values(uploads).map((upload) => [upload.path, upload.dataUrl]));
@@ -681,7 +756,14 @@ export function EditorShell({
     const captured = fetch(`${apiPath}/capture`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: replaceStrings(draft, assets), page: chosen?.[0] ?? page, pages: several ?? undefined, width, device: deviceLabel }),
+      body: JSON.stringify({
+        content: replaceStrings(draft, assets),
+        page: chosen?.[0] ?? page,
+        pages: group ? undefined : (several ?? undefined),
+        options: group ? true : undefined,
+        width,
+        device: deviceLabel,
+      }),
     }).then(async (response) => {
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? `Capturing failed (${response.status}).`);
       return response.blob();
@@ -692,8 +774,10 @@ export function EditorShell({
       await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
       notify({
         tone: "success",
-        text: several
-          ? `Copied ${several.length} pages as layers, side by side (${deviceLabel}, ${width}px wide). Paste them into Figma.`
+        text: group
+          ? `Copied ${group.head.label} and its ${group.options.length === 1 ? "option" : `${group.options.length} options`} as layers, side by side and titled (${deviceLabel}, ${width}px wide). Paste them into Figma.`
+          : several
+          ? `Copied ${several.length} pages as layers, side by side and titled (${deviceLabel}, ${width}px wide). Paste them into Figma.`
           : pageBlocks(draft, chosen?.[0] ?? page).some(isFigmaOnly)
             ? `Copied the page as layers, with its Figma-only sections below it (${deviceLabel}, ${width}px wide). Paste it into Figma.`
             : `Copied the page as layers (${deviceLabel}, ${width}px wide). Paste it into Figma.`,
@@ -705,7 +789,7 @@ export function EditorShell({
         link.href = URL.createObjectURL(blob);
         // Figma names a dropped file's frame after the file, so it's named after the page and device too.
         const one = chosen?.[0] ?? page;
-        const label = (several ? `${several.length} pages` : (findPage(site, draft, one)?.label ?? one)).replace(/\s*[:/\\]\s*/g, " - ").replace(/[*?"<>|]/g, "");
+        const label = (group ? `${group.head.label}, options` : several ? `${several.length} pages` : nameOf(draft, one)).replace(/\s*[:/\\]\s*/g, " - ").replace(/[*?"<>|]/g, "");
         link.download = `${label} - ${deviceLabel}.svg`;
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
@@ -752,29 +836,69 @@ export function EditorShell({
             </a>
           )}
           <span className="se-brand">{site.name}</span>
-          {pages.length > 1 && (
-            <select className="se-input se-page-select" aria-label="Page" value={state.page} onChange={(event) => dispatch({ type: "page", page: event.target.value })}>
-              {/* The pages on the site, then those in development. Archived pages are in Pages; only the open one is listed here, so the list shows it. */}
-              {pages
-                .filter((entry) => !entry.development && (!entry.archived || entry.key === state.page))
-                .map((entry) => (
-                  <option key={entry.key} value={entry.key}>
-                    {entry.label}
-                    {entry.archived ? " (archived)" : ""}
+          {groups.length > 1 && (
+            <select
+              className="se-input se-page-select"
+              aria-label="Page"
+              value={openGroup?.path ?? ""}
+              onChange={(event) => {
+                const next = keyAt(event.target.value, { withArchived: true });
+                if (next) dispatch({ type: "page", page: next });
+              }}
+            >
+              {/* The pages on the site, then new ones in development. Archived pages are in Pages; only the open one is listed here, so the list shows it. */}
+              {groups
+                .filter((group) => !group.head.development && (!group.head.archived || group === openGroup))
+                .map((group) => (
+                  <option key={group.path} value={group.path}>
+                    {group.head.label}
+                    {group.head.archived ? " (archived)" : ""}
                   </option>
                 ))}
-              {pages.some((entry) => entry.development) && (
+              {groups.some((group) => group.head.development) && (
                 <optgroup label="In development">
-                  {pages
-                    .filter((entry) => entry.development)
-                    .map((entry) => (
-                      <option key={entry.key} value={entry.key}>
-                        {entry.label}
+                  {groups
+                    .filter((group) => group.head.development)
+                    .map((group) => (
+                      <option key={group.path} value={group.path}>
+                        {group.head.label}
                       </option>
                     ))}
                 </optgroup>
               )}
             </select>
+          )}
+          {openGroup && (openGroup.options.length > 0 || openGroup.archived.length > 0) && (
+            // The open page's options: the one on the site, those in development, then archived ones.
+            <select className="se-input se-page-select se-option-select" aria-label="Option" value={state.page} onChange={(event) => dispatch({ type: "page", page: event.target.value })}>
+              {[openGroup.head, ...openGroup.options].map((entry) => (
+                <option key={entry.key} value={entry.key}>
+                  {optionName(entry)}
+                  {!entry.development && !entry.archived ? " (on site)" : ""}
+                </option>
+              ))}
+              {openGroup.archived.length > 0 && (
+                <optgroup label="Archived">
+                  {openGroup.archived.map((entry) => (
+                    <option key={entry.key} value={entry.key}>
+                      {optionName(entry)}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          )}
+          {canCapture && openGroup && openGroup.options.length > 0 && (
+            <button
+              type="button"
+              className="se-icon-button"
+              disabled={capturing}
+              aria-label={`Copy ${openGroup.head.label} and its options for Figma`}
+              title={`Copy ${openGroup.head.label} and its ${openGroup.options.length === 1 ? "option" : `${openGroup.options.length} options`} for Figma: side by side and titled, the one on the site first, a line, then the options (${captureWidth}px wide)`}
+              onClick={() => void copyForFigma([openGroup.head.key], { withOptions: true })}
+            >
+              <CameraIcon />
+            </button>
           )}
           <button type="button" className="se-button" onClick={() => setDialog({ kind: "pages" })} title={site.editablePages ? "Open, add, rename, reorder, archive, delete and copy pages" : "Open and copy pages"}>
             <PagesIcon />
@@ -797,6 +921,19 @@ export function EditorShell({
               </button>
             ))}
           </div>
+          <select
+            className="se-input se-zoom-select"
+            aria-label="Zoom"
+            title={`Zoom. Fit shows the page ${captureWidth}px wide, as it's copied for Figma, scaled to fit.`}
+            value={zoom}
+            onChange={(event) => setZoom(event.target.value as Zoom)}
+          >
+            {ZOOMS.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {value === "fit" && zoom === "fit" && geometry ? `Fit (${Math.round(geometry.scale * 100)}%)` : label}
+              </option>
+            ))}
+          </select>
           {canCapture && <CaptureButton busy={capturing} width={captureWidth} onCopy={() => void copyForFigma()} />}
         </div>
 
@@ -827,7 +964,7 @@ export function EditorShell({
               if (file) void chooseImport(file);
             }}
           />
-          <a className="se-icon-button" href={onSite(pageOf(state.page)?.archived || pageOf(state.page)?.development ? "/" : (pageOf(state.page)?.path ?? "/"))} target="_blank" rel="noreferrer" aria-label="View live site (opens in a new tab)" title="View live site">
+          <a className="se-icon-button" href={onSite(sitePath(state.page, state.draft))} target="_blank" rel="noreferrer" aria-label="View live site (opens in a new tab)" title="View live site">
             <ExternalIcon />
           </a>
           <span className="se-status" role="status" data-dirty={dirty || undefined}>
@@ -858,21 +995,33 @@ export function EditorShell({
 
       <div className="se-body" data-mode={mode}>
         <div
+          ref={stage}
           className="se-stage"
+          data-framed={framed || undefined}
           onClick={(event) => {
             if (event.target === event.currentTarget) dispatch({ type: "select", target: null });
           }}
         >
-          <iframe
-            ref={frame}
-            className="se-frame"
-            src={frameSrc}
-            title={`${site.name}, as it will look`}
-            // Passed on to players on the page (YouTube, Vimeo), which can't play, go full screen or play protected
-            // films without them inside this frame.
-            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-            style={{ width: DEVICES.find((entry) => entry.value === device)!.width }}
-          />
+          {/* The box takes the preview's size on screen; the page inside keeps its own screen size, scaled. */}
+          <div
+            className="se-frame-box"
+            style={geometry ? { width: Math.floor(geometry.width * geometry.scale), height: Math.floor(geometry.height * geometry.scale) } : { width: deviceEntry.width }}
+          >
+            <iframe
+              ref={frame}
+              className="se-frame"
+              src={frameSrc}
+              title={`${site.name}, as it will look`}
+              // Passed on to players on the page (YouTube, Vimeo), which can't play, go full screen or play protected
+              // films without them inside this frame.
+              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+              style={
+                geometry
+                  ? { width: geometry.width, height: geometry.height, transform: geometry.scale === 1 ? undefined : `scale(${geometry.scale})` }
+                  : undefined
+              }
+            />
+          </div>
           {notice && (
             <div className="se-toast" data-tone={notice.tone} role={notice.tone === "error" ? "alert" : "status"}>
               <span>{notice.text}</span>
@@ -959,6 +1108,12 @@ export function EditorShell({
                   setCapturePages(chosen);
                   setDialog(null);
                   void copyForFigma(chosen);
+                }
+              : undefined,
+            onCopyOptions: canCapture
+              ? (key) => {
+                  setDialog(null);
+                  void copyForFigma([key], { withOptions: true });
                 }
               : undefined,
             ...(site.editablePages ? pageActions : {}),

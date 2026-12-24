@@ -18,7 +18,7 @@ import {
   type Target,
 } from "../../content.js";
 import type { BlockAction } from "../../protocol.js";
-import { findPage, hasPageFields, isFigmaOnly, normalizeValue, pageField, type ListField, type RawContent, type SiteDef } from "../../schema.js";
+import { findPage, hasPageFields, isFigmaOnly, normalizeValue, pageField, pageList, pageName, type ListField, type PageEntry, type RawContent, type SiteDef } from "../../schema.js";
 import { BackIcon, CopyIcon, DownIcon, PlusIcon, SettingsIcon, TrashIcon, UpIcon } from "../icons.js";
 import { controlIn, FieldControl, type FieldHandlers } from "./Fields.js";
 
@@ -44,17 +44,27 @@ export function Panel(props: PanelProps) {
   return props.selection ? <Inspector {...props} selection={props.selection} /> : <PageOutline {...props} />;
 }
 
+/** Where the open page is, when it isn't on the site: an option of a page that is, a new page, or archived. */
+function PlaceNote({ site, content, entry }: { site: SiteDef; content: RawContent; entry: PageEntry }) {
+  if (!entry.archived && !entry.development) return null;
+  const onSite = pageList(site, content).find((other) => other.path === entry.path);
+  const text = onSite
+    ? `${entry.archived ? "Archived option" : "An option in development"} of ${onSite.label}: not on the site, only here, in Preview and in Figma copies. Put it on the site in its place from Pages.`
+    : entry.archived
+      ? "Archived: not on the site. Put it back from Pages."
+      : "In development: not on the site, only here, in Preview and in Figma copies. Put it on the site from Pages.";
+  return <p className="se-help se-archived-note">{text}</p>;
+}
+
 function PageOutline({ site, content, page, pageHandlers, onSelect, onAction, onAddBlock }: PanelProps) {
   const blocks = pageBlocks(content, page);
+  const entry = findPage(site, content, page);
   const settings = pageField(site);
   return (
     <div className="se-panel-scroll">
       <section className="se-panel-section">
-        <h2 className="se-panel-title">{findPage(site, content, page)?.label ?? "Page"}</h2>
-        {findPage(site, content, page)?.archived && <p className="se-help se-archived-note">Archived: not on the site. Put it back from Pages.</p>}
-        {findPage(site, content, page)?.development && (
-          <p className="se-help se-archived-note">In development: not on the site, only here, in Preview and in Figma copies. Put it on the site from Pages.</p>
-        )}
+        <h2 className="se-panel-title">{entry ? pageName(entry) : "Page"}</h2>
+        {entry && <PlaceNote site={site} content={content} entry={entry} />}
         {hasPageFields(site) && (
           <div className="se-page-settings">
             <FieldControl field={settings} value={normalizeValue(settings, content.pages[page]?.settings)} path={[]} handlers={pageHandlers} bare />

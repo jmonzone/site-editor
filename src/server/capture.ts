@@ -78,11 +78,17 @@ async function stopAnimations() {
 }
 
 /**
- * Runs in the page: drop dev overlays, load lazy images, and wait for fonts, images and a painted frame (by which
- * time anything sized to its text, such as a name fitted to the width, has measured again in the right font).
+ * Runs in the page: drop dev overlays, wait for parts still drawing (`data-se-busy`), load lazy images, and wait for
+ * fonts, images and a painted frame (by which time anything sized to its text, such as a name fitted to the width,
+ * has measured again in the right font).
  */
 async function settle() {
   for (const element of document.querySelectorAll("nextjs-portal")) element.remove();
+  // Parts that draw after rendering (a 3D scene made into a picture, say) are marked data-se-busy until they're done.
+  const until = performance.now() + 15_000;
+  while (document.querySelector("[data-se-busy]") && performance.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
   for (const image of document.images) if (image.loading === "lazy") image.loading = "eager";
   // Stylesheets added on render (e.g. a theme's fonts) first, so the fonts they declare are waited for too.
   await Promise.all(
@@ -186,6 +192,136 @@ export function combineSvgs(
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" id="${escapeAttribute(options.name)}" ` +
     `width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${frames.join("")}</svg>`
+  );
+}
+
+/** A captured page on a board: its SVG and frame name, with its title written above it. */
+export interface BoardFrame {
+  svg: string;
+  name: string;
+  title: string;
+}
+
+/** Frames side by side; a line divides one group from the next. */
+export interface BoardGroup {
+  frames: readonly BoardFrame[];
+}
+
+const BOARD_FONT = "Inter, Helvetica, Arial, sans-serif";
+const INK = "#fafafa";
+const MUTED = "#a1a1aa";
+/**
+ * Type sizes for a desktop frame's 1440px: big enough to read with the whole board on screen in Figma, zoomed out
+ * to a few percent.
+ */
+const TYPE = { title: 400, subtitle: 160, label: 200 };
+const LEADING = 1.15;
+
+/**
+ * About how wide a character is set in a semibold sans such as Inter, in ems: on the wide side, so a line measured
+ * with it fits where it's put, whichever font Figma sets it in.
+ */
+function emWidth(char: string): number {
+  if (char === " ") return 0.3;
+  if ("ijlI.,:;'’!|".includes(char)) return 0.32;
+  if ("frt()[]-/".includes(char)) return 0.45;
+  if ("mwMW".includes(char)) return 0.98;
+  if (/[A-Z&]/.test(char)) return 0.76;
+  if (/[0-9]/.test(char)) return 0.66;
+  return 0.64;
+}
+
+/** How wide a line of text is set at `size`, about (see emWidth). */
+export const textWidth = (text: string, size: number) => [...text].reduce((sum, char) => sum + emWidth(char), 0) * size;
+
+/** A title on one line within `width`: at `size`, or as much smaller as it takes to fit. */
+export function fitTitle(text: string, size: number, width: number): { line: string; size: number } {
+  const line = text.trim().replace(/\s+/g, " ");
+  const wide = textWidth(line, size);
+  return { line, size: wide > width ? Math.floor((size * width) / wide) : size };
+}
+
+const escapeText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Lines of type as Figma text layers, one a line, the first's top at `top`; returns the SVG and the bottom. */
+function textLines(lines: readonly string[], options: { name: string; x: number; top: number; size: number; weight: number; fill: string }) {
+  const { size } = options;
+  const leading = Math.round(size * LEADING);
+  const svg = lines
+    .map(
+      (line, index) =>
+        `<text id="${escapeAttribute(lines.length > 1 ? `${options.name} ${index + 1}` : options.name)}" x="${options.x}" y="${Math.round(options.top + index * leading + size * 0.95)}" ` +
+        `font-family="${BOARD_FONT}" font-size="${size}" font-weight="${options.weight}" fill="${options.fill}">${escapeText(line)}</text>`,
+    )
+    .join("");
+  return { svg, bottom: options.top + lines.length * leading };
+}
+
+/**
+ * Captured pages laid out as a board to read in Figma: a title over it all, then the frames side by side, each with
+ * its title over it on one line, set smaller where it's needed to stay within the frame's width, and a line dividing one group of frames from the next. Type is
+ * sized to the frames' width, so a board of phone frames looks as one of desktop frames does zoomed out. No ground:
+ * light type, for Figma's dark canvas.
+ */
+export function boardSvg(groups: readonly BoardGroup[], options: { name: string; title?: string; subtitle?: string }): string {
+  const placed = groups.filter((group) => group.frames.length);
+  const frames = placed.flatMap((group) => group.frames.map((frame) => ({ ...frame, svg: frame.svg.replace(/^\s*<\?xml[^>]*\?>\s*/, "") })));
+  const sizes = frames.map((frame) => svgSize(frame.svg));
+  const widest = Math.max(240, ...sizes.map((size) => size.width));
+  // Type and spacing in proportion to a desktop frame's 1440px, so a board of phone frames looks the same zoomed out.
+  const unit = Math.max(0.25, Math.min(1.5, widest / 1440));
+  const px = (value: number) => Math.round(value * unit);
+  const pad = px(240);
+  const gap = px(240);
+  const between = px(720);
+  const rule = px(12);
+  const parts: string[] = [];
+
+  let top = pad;
+  if (options.title) {
+    const title = textLines([options.title], { name: "Title", x: pad, top, size: px(TYPE.title), weight: 700, fill: INK });
+    parts.push(title.svg);
+    top = title.bottom + px(24);
+  }
+  if (options.subtitle) {
+    const subtitle = textLines([options.subtitle], { name: "Subtitle", x: pad, top, size: px(TYPE.subtitle), weight: 400, fill: MUTED });
+    parts.push(subtitle.svg);
+    top = subtitle.bottom;
+  }
+  if (options.title || options.subtitle) top += px(240);
+
+  // Every frame's title, so the frames can all start at one height under the tallest.
+  const titles = frames.map((frame, index) => fitTitle(frame.title, px(TYPE.label), sizes[index]!.width));
+  const largest = Math.max(0, ...titles.map((title) => title.size));
+  const framesTop = top + Math.round(largest * LEADING) + px(120);
+  const tallest = Math.max(0, ...sizes.map((size) => size.height));
+
+  let x = pad;
+  let index = 0;
+  placed.forEach((group, groupIndex) => {
+    // In the middle of the space between the last group's last frame and this group's first.
+    if (groupIndex > 0) parts.push(`<rect id="Divider" x="${x - Math.round((between + rule) / 2)}" y="${top}" width="${rule}" height="${framesTop + tallest - top}" fill="#52525b"/>`);
+    group.frames.forEach((frame, frameIndex) => {
+      const size = sizes[index]!;
+      const title = titles[index]!;
+      // On one baseline with the largest title, whatever its size.
+      const lower = Math.round((largest - title.size) * 0.95);
+      parts.push(textLines([title.line], { name: `${frame.title}, title`, x, top: top + lower, size: title.size, weight: 600, fill: INK }).svg);
+      parts.push(
+        nameSvg(prefixIds(frame.svg, `p${index + 1}-`), frame.name).replace(
+          /<svg\b([^>]*?)(\/?)>/,
+          (_, attributes: string, close: string) => `<svg${attributes.replace(/\s[xy]="[^"]*"/g, "")} x="${x}" y="${framesTop}"${close}>`,
+        ),
+      );
+      index++;
+      x += size.width + (frameIndex < group.frames.length - 1 ? gap : between);
+    });
+  });
+  const width = x - between + pad;
+  const height = framesTop + tallest + pad;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" id="${escapeAttribute(options.name)}" ` +
+    `width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${parts.join("")}</svg>`
   );
 }
 
